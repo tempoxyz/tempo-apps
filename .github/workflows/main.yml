@@ -33,7 +33,7 @@ jobs:
       # finishes what a cancelled job started.
       fail-fast: false
       matrix:
-        env: [testnet, mainnet, devnet, nextfork, zone-prover]
+        env: [testnet, mainnet, devnet, nextfork]
     uses: ./.github/workflows/deploy-broker.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
     # Compiled into the client bundle; unset means no PostHog. Exported to the
     # build command only.
