@@ -10,17 +10,19 @@ export const tempoTestnet = tempoModerato.extend({
 	feeToken: alphausd.addresses[tempoModerato.id],
 })
 
-const devnetChain = tempoDevnet_.extend({
+const devnetChain = {
+	...tempoDevnet_,
 	rpcUrls: {
 		default: {
 			http: [`https://${DEVNET_RPC_HOST}`],
 			webSocket: [`wss://${DEVNET_RPC_HOST}`],
 		},
 	},
-})
+}
 
-export const tempoDevnet = devnetChain.extend({
+export const tempoDevnet = tempoDevnet_.extend({
 	feeToken: '0x20c0000000000000000000000000000000000002',
+	rpcUrls: devnetChain.rpcUrls,
 })
 
 /**
