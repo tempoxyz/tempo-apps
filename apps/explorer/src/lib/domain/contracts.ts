@@ -351,6 +351,18 @@ export const systemContractRegistry = new Map<Address.Address, ContractInfo>(<
 		},
 	],
 	[
+		Addresses.configurableAccount,
+		{
+			name: 'Configurable Account',
+			code: '0xef',
+			description: 'Manage account owners and approval thresholds',
+			abi: Abis.configurableAccount,
+			category: 'system',
+			docsUrl: 'https://tips.sh/1107',
+			address: Addresses.configurableAccount,
+		},
+	],
+	[
 		tip20ChannelReserveAddress,
 		{
 			name: 'TIP-20 Channel Reserve',

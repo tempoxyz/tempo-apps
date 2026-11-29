@@ -408,9 +408,18 @@ export const cardEventsAbi = parseAbi([
 	'event Spent(address indexed spender, address indexed token, uint256 used, uint256 change, bytes32 zoneDepositHash)',
 ])
 
+// The pinned Viem ABI predates the direct-call error rename and Zone support.
+const configurableAccountAbi = [
+	...ViemTempoAbis.configurableAccount.filter(
+		(item) => item.name !== 'UpgradeMustBeOnlyCall',
+	),
+	...parseAbi(['error UpgradeMustBeDirectCall()', 'error UnsupportedOnZone()']),
+] as const
+
 export const Abis = {
 	accountKeychain: ViemTempoAbis.accountKeychain,
 	card: cardEventsAbi,
+	configurableAccount: configurableAccountAbi,
 	earn: earnEventsAbi,
 	feeAmm: ViemTempoAbis.feeAmm,
 	feeManager: ViemTempoAbis.feeManager,
