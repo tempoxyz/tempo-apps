@@ -127,7 +127,7 @@ jobs:
 
       - name: Deploy the Preview through the broker
         id: deploy
-        uses: tempoxyz/gh-actions/actions/cloudflare-deploy-broker@ad2638e06c4d297e851a291f4a8b3fa9fe38f63b # 2026-11-24T06-17-35Z-ad2638e0
+        uses: tempoxyz/gh-actions/actions/cloudflare-deploy-broker@3b48f6372c71d89bb4f9b581ba523f9537dc56eb # 2026-11-29T00-40-38Z-3b48f637
         with:
           deployment-id: ${{ inputs.worker }}-pr-preview
           artifact-id: ${{ needs.build.outputs.artifact-id }}

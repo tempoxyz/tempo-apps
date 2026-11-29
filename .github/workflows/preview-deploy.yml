@@ -175,7 +175,7 @@ jobs:
         uses: tempoxyz/gh-actions/actions/secure-runner@35019557465e3c38ee3468be171771fd73577584 # 2026-10-20T06-22-38Z-35019557
 
       - name: Delete the Preview through the broker
-        uses: tempoxyz/gh-actions/actions/cloudflare-deploy-broker-delete-preview@ad2638e06c4d297e851a291f4a8b3fa9fe38f63b # 2026-11-24T06-17-35Z-ad2638e0
+        uses: tempoxyz/gh-actions/actions/cloudflare-deploy-broker-delete-preview@3b48f6372c71d89bb4f9b581ba523f9537dc56eb # 2026-11-29T00-40-38Z-3b48f637
         with:
           deployment-id: ${{ matrix.worker }}-pr-preview
           account-id: ba6ee3674b03f08481e57ff9992c601e
