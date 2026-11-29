@@ -18,8 +18,8 @@ describe('Explorer Orchestra routing', () => {
 	it.each([
 		['mainnet', 4217, 'https://rpc.tempo.xyz'],
 		['testnet', 42431, 'https://rpc.testnet.tempo.xyz'],
-		['devnet', 31318, 'https://rpc.devnet.tempoxyz.dev'],
-		['nextfork', 31318, 'https://rpc-nextfork.devnet.tempoxyz.dev'],
+		['devnet', 31318, 'https://rpc.devnet.tempoxyz.net'],
+		['nextfork', 31318, 'https://rpc-nextfork.devnet.tempoxyz.net'],
 	])('selects %s independently of request host and chain ID', (environment, chainId, url) => {
 		expect(
 			getExplorerRpcBackend(environment, 'explorer:test-credential'),

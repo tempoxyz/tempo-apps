@@ -5,8 +5,8 @@ const DEVNET_CHAIN_ID = 31318
 const RPC_BACKENDS = {
 	mainnet: { chainId: 4217, url: 'https://rpc.tempo.xyz' },
 	testnet: { chainId: 42431, url: 'https://rpc.testnet.tempo.xyz' },
-	devnet: { chainId: 31318, url: 'https://rpc.devnet.tempoxyz.dev' },
-	nextfork: { chainId: 31318, url: 'https://rpc-nextfork.devnet.tempoxyz.dev' },
+	devnet: { chainId: 31318, url: 'https://rpc.devnet.tempoxyz.net' },
+	nextfork: { chainId: 31318, url: 'https://rpc-nextfork.devnet.tempoxyz.net' },
 }
 
 /** Public RPCs that also serve unauthenticated requests, at public limits. */

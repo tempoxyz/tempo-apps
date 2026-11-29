@@ -16,8 +16,8 @@ not a Tempo API key. Never use a `VITE_` variable for credentials.
 | --- | --- | --- | --- |
 | `mainnet` | `explorer-mainnet` | `https://rpc.tempo.xyz` | `RPC_AUTH` for mainnet |
 | `testnet` | `explorer-testnet` | `https://rpc.testnet.tempo.xyz` | `RPC_AUTH` for Moderato |
-| `devnet` | `explorer-devnet` | `https://rpc.devnet.tempoxyz.dev` | `RPC_AUTH` for devnet |
-| `nextfork` | `explorer-nextfork` | `https://rpc-nextfork.devnet.tempoxyz.dev` | `RPC_AUTH` for nextfork |
+| `devnet` | `explorer-devnet` | `https://rpc.devnet.tempoxyz.net` | `RPC_AUTH` for devnet |
+| `nextfork` | `explorer-nextfork` | `https://rpc-nextfork.devnet.tempoxyz.net` | `RPC_AUTH` for nextfork |
 
 From `apps/explorer`, set the secrets interactively before deploying:
 
