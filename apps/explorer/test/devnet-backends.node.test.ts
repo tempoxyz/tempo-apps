@@ -185,10 +185,12 @@ describe('connected devnet chain', () => {
 		})
 	})
 
-	it("is viem's devnet chain otherwise", async () => {
+	it('uses the public devnet HTTP and WebSocket endpoints by default', async () => {
 		vi.resetModules()
 		const { connectedTempoDevnet } = await import('#lib/chains')
-		const { tempoDevnet } = await import('viem/chains')
-		expect(connectedTempoDevnet).toBe(tempoDevnet)
+		expect(connectedTempoDevnet.rpcUrls.default).toEqual({
+			http: ['https://rpc.devnet.tempoxyz.net'],
+			webSocket: ['wss://rpc.devnet.tempoxyz.net'],
+		})
 	})
 })
