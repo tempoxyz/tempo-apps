@@ -85,9 +85,8 @@ export async function forward(
 ): Promise<Response> {
 	const length = Number(request.headers.get('content-length') ?? 0)
 	if (length > maxBodyBytes) return json({ error: 'Request too large' }, 413)
-	const body = await request.arrayBuffer()
-	if (body.byteLength > maxBodyBytes)
-		return json({ error: 'Request too large' }, 413)
+	const body = await readBody(request, maxBodyBytes)
+	if (!body) return json({ error: 'Request too large' }, 413)
 
 	const url = `${sponsorUrl}/${options.chainId}`
 	const upstream = await fetch(url, {
@@ -97,7 +96,12 @@ export async function forward(
 			'tempo-api-key': options.apiKey,
 		},
 		body,
+		redirect: 'manual',
 	})
+	if (upstream.status >= 300 && upstream.status < 400) {
+		await upstream.body?.cancel()
+		return json({ error: 'Bad gateway' }, 502)
+	}
 	return new Response(upstream.body, {
 		status: upstream.status,
 		headers: {
@@ -105,6 +109,37 @@ export async function forward(
 				upstream.headers.get('content-type') ?? 'application/json',
 		},
 	})
+}
+
+/**
+ * Read the request body, stopping as soon as it exceeds `limit` bytes.
+ * Returns `undefined` when the body is too large.
+ */
+async function readBody(
+	request: Request,
+	limit: number,
+): Promise<Uint8Array | undefined> {
+	const reader = request.body?.getReader()
+	if (!reader) return new Uint8Array()
+	const chunks: Uint8Array[] = []
+	let length = 0
+	for (;;) {
+		const { done, value } = await reader.read()
+		if (done) break
+		length += value.byteLength
+		if (length > limit) {
+			await reader.cancel()
+			return undefined
+		}
+		chunks.push(value)
+	}
+	const body = new Uint8Array(length)
+	let offset = 0
+	for (const chunk of chunks) {
+		body.set(chunk, offset)
+		offset += chunk.byteLength
+	}
+	return body
 }
 
 function json(value: unknown, status: number): Response {
