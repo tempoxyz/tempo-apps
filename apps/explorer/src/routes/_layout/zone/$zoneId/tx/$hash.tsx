@@ -1,16 +1,16 @@
-import { useQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
-import * as React from 'react'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import type * as React from 'react'
 import { hexToBigInt } from 'viem'
 import { BreadcrumbsSlot } from '#comps/Breadcrumbs'
 import { InfoCard } from '#comps/InfoCard'
 import { InfoRow } from '#comps/InfoRow'
-import {
-	parseZoneAuthorizationToken,
-	readZoneAuthorizationFragment,
-	zoneAuthorizationHeader,
-} from '#lib/domain/zone-auth'
 import type { ZoneTransactionResponse } from '#lib/server/zone-rpc'
+import {
+	useZoneLinkQuery,
+	useZoneLinkToken,
+	ZoneLinkMessage,
+	zoneLinkMissingText,
+} from '#lib/zone-link'
 
 export const Route = createFileRoute('/_layout/zone/$zoneId/tx/$hash')({
 	// The token lives in the URL fragment, which only the browser can read.
@@ -25,102 +25,42 @@ export const Route = createFileRoute('/_layout/zone/$zoneId/tx/$hash')({
 	}),
 })
 
-/** Reads the token from the fragment once, then removes it from the address bar. */
-function takeFragmentToken(): string | undefined {
-	const token = readZoneAuthorizationFragment(window.location.hash)
-	if (token) {
-		const { pathname, search } = window.location
-		window.history.replaceState(
-			window.history.state,
-			'',
-			`${pathname}${search}`,
-		)
-	}
-	return token
-}
-
-function useFragmentToken() {
-	const [token, setToken] = React.useState(takeFragmentToken)
-	React.useEffect(() => {
-		const onChange = () => {
-			const next = takeFragmentToken()
-			if (next) setToken(next)
-		}
-		window.addEventListener('hashchange', onChange)
-		return () => window.removeEventListener('hashchange', onChange)
-	}, [])
-	return token
-}
-
 function RouteComponent(): React.JSX.Element {
 	const { zoneId, hash } = Route.useParams()
-	const rawToken = useFragmentToken()
-	const token = rawToken ? parseZoneAuthorizationToken(rawToken) : null
-
-	const query = useQuery({
-		queryKey: ['zone-tx', zoneId, hash, token?.token],
-		enabled: Boolean(token),
-		retry: false,
-		staleTime: Number.POSITIVE_INFINITY,
-		refetchOnWindowFocus: false,
-		refetchOnReconnect: false,
-		queryFn: async () => {
-			const response = await fetch(`/api/zone/${zoneId}/tx/${hash}`, {
-				method: 'POST',
-				headers: { [zoneAuthorizationHeader]: token?.token ?? '' },
-			})
-			const body = (await response.json()) as
-				| ZoneTransactionResponse
-				| { error: string }
-			if ('error' in body) throw new Error(body.error)
-			return body
-		},
-	})
+	const token = useZoneLinkToken()
+	const query = useZoneLinkQuery<ZoneTransactionResponse>(
+		`/api/zone/${zoneId}/tx/${hash}`,
+		token,
+	)
 
 	return (
 		<div className="flex w-full flex-col gap-[14px] px-4 pt-20 pb-16 min-w-0 min-[1240px]:max-w-[1280px] max-[800px]:pt-10">
 			<BreadcrumbsSlot />
 			{!token ? (
-				<Message title="Authorization required">
-					Zone transactions are private. Open this page with a link that carries
-					a signed authorization from the sending wallet (#auth=…).
-				</Message>
+				<ZoneLinkMessage title="Authorization required">
+					{zoneLinkMissingText}
+				</ZoneLinkMessage>
 			) : query.isPending ? (
-				<Message title="Loading">
+				<ZoneLinkMessage title="Loading">
 					Reading the transaction from Zone {zoneId}…
-				</Message>
+				</ZoneLinkMessage>
 			) : query.isError ? (
-				<Message title="Could not load transaction">
+				<ZoneLinkMessage title="Could not load transaction">
 					{query.error.message}
-				</Message>
+				</ZoneLinkMessage>
 			) : !query.data.transaction ? (
-				<Message title="Transaction not found">
+				<ZoneLinkMessage title="Transaction not found">
 					Zone {zoneId} has no transaction {hash} sent by the authorized
 					account.
-				</Message>
+				</ZoneLinkMessage>
 			) : (
 				<ZoneTransaction
 					data={query.data}
 					expiresAt={token.expiresAt}
 					hash={hash}
+					token={token.token}
 				/>
 			)}
-		</div>
-	)
-}
-
-function Message(props: {
-	title: string
-	children: React.ReactNode
-}): React.JSX.Element {
-	return (
-		<div className="flex flex-1 items-center justify-center pt-20">
-			<div className="text-center max-w-[560px]">
-				<h1 className="heading-32 text-primary">{props.title}</h1>
-				<p className="mt-2 copy-15 text-secondary break-words">
-					{props.children}
-				</p>
-			</div>
 		</div>
 	)
 }
@@ -129,8 +69,9 @@ function ZoneTransaction(props: {
 	data: ZoneTransactionResponse
 	expiresAt: number
 	hash: string
+	token: string
 }): React.JSX.Element {
-	const { data, expiresAt, hash } = props
+	const { data, expiresAt, hash, token } = props
 	const transaction = data.transaction
 	const receipt = data.receipt
 	if (!transaction) throw new Error('expected transaction')
@@ -153,6 +94,23 @@ function ZoneTransaction(props: {
 						label: 'Authorized until',
 						value: <span>{new Date(expiresAt * 1000).toLocaleString()}</span>,
 					},
+					...(receipt
+						? [
+								{
+									label: 'Receipt',
+									value: (
+										<Link
+											to="/zone/$zoneId/receipt/$hash"
+											params={{ zoneId: data.zoneId, hash }}
+											hash={`auth=${token}`}
+											className="text-accent press-down"
+										>
+											View receipt
+										</Link>
+									),
+								},
+							]
+						: []),
 				]}
 			/>
 			<section className="rounded-body border border-card-border bg-card overflow-hidden">

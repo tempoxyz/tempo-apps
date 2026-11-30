@@ -195,6 +195,11 @@ export const docs = {
 		description:
 			'A private Zone transaction and its receipt, read through the Zone RPC as the sending account. Needs that account’s signed Zone RPC authorization token in the URL fragment as `#auth=<token>`; the Zone returns only transactions the account sent.',
 	},
+	'/zone/$zoneId/receipt/$hash': {
+		title: 'Zone receipt',
+		description:
+			'A receipt for a private Zone transaction: block, sender, time, status and decoded events, read as the sending account. Needs the same `#auth=<token>` fragment as the Zone transaction page.',
+	},
 	'/fee-amm': {
 		title: 'Fee AMM',
 		description:
@@ -371,6 +376,11 @@ export const docs = {
 		title: 'Zone transaction',
 		description:
 			'POST with a Zone RPC authorization token in the `x-authorization-token` header. Returns the transaction and receipt from the Zone’s redacted RPC, read through Tempo API with the caller’s token, or null when the token’s account did not send it. Only Zones Tempo API hosts.',
+	},
+	'/api/zone/$zoneId/receipt/$hash': {
+		title: 'Zone receipt',
+		description:
+			'POST with a Zone RPC authorization token in the `x-authorization-token` header. Returns the receipt with decoded events, read through Tempo API with the caller’s token, or null when the token’s account did not send it.',
 	},
 	'/api/health': {
 		title: 'Health',

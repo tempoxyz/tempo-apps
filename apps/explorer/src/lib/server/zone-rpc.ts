@@ -1,5 +1,14 @@
-import type { Hex } from 'ox'
-import type { RpcTransaction, RpcTransactionReceipt } from 'viem'
+import type { Address, Hex } from 'ox'
+import {
+	formatTransaction,
+	formatTransactionReceipt,
+	hexToBigInt,
+	type RpcBlock,
+	type RpcTransaction,
+	type RpcTransactionReceipt,
+} from 'viem'
+import { type KnownEvent, parseKnownEvents } from '#lib/domain/known-events'
+import * as Tip20 from '#lib/domain/tip20'
 import { zoneAuthorizationHeader } from '#lib/domain/zone-auth'
 import { tempoApi } from '#lib/server/env'
 
@@ -91,4 +100,55 @@ export async function fetchZoneTransaction(params: {
 		),
 	])
 	return { zoneId: params.zoneId.toString(), transaction, receipt }
+}
+
+export type ZoneReceipt = {
+	zoneId: string
+	hash: Hex.Hex
+	sender: Address.Address
+	blockNumber: bigint
+	timestamp: bigint
+	status: 'success' | 'reverted'
+	events: KnownEvent[]
+}
+
+/**
+ * A Zone receipt as the token's account sees it, with its known events
+ * decoded. Zone TIP-20s live at the same addresses as on Tempo, so token
+ * metadata is read from Tempo. Null when the account did not send it or it is
+ * still pending.
+ */
+export async function fetchZoneReceipt(params: {
+	zoneId: bigint
+	chainId: bigint
+	hash: Hex.Hex
+	token: Hex.Hex
+}): Promise<ZoneReceipt | null> {
+	const { transaction: rpcTransaction, receipt: rpcReceipt } =
+		await fetchZoneTransaction(params)
+	if (!rpcTransaction || !rpcReceipt) return null
+
+	const block = await zoneRpcRequest<RpcBlock | null>(
+		params.chainId,
+		params.token,
+		'eth_getBlockByNumber',
+		[rpcReceipt.blockNumber, false],
+	)
+	const receipt = formatTransactionReceipt(rpcReceipt)
+	const transaction = formatTransaction(rpcTransaction)
+	const getTokenMetadata = await Tip20.metadataFromLogs(receipt.logs)
+
+	return {
+		zoneId: params.zoneId.toString(),
+		hash: receipt.transactionHash,
+		sender: receipt.from,
+		blockNumber: receipt.blockNumber,
+		timestamp: block?.timestamp ? hexToBigInt(block.timestamp) : 0n,
+		status: receipt.status,
+		events: parseKnownEvents(receipt, {
+			transaction,
+			getTokenMetadata,
+			viewer: receipt.from,
+		}),
+	}
 }
