@@ -121,25 +121,21 @@ async function readBody(
 ): Promise<Uint8Array | undefined> {
 	const reader = request.body?.getReader()
 	if (!reader) return new Uint8Array()
-	const chunks: Uint8Array[] = []
+	// Copy each chunk into one fixed buffer as it arrives, so memory stays
+	// bounded by `limit` however the body is chunked.
+	const buffer = new Uint8Array(limit)
 	let length = 0
 	for (;;) {
 		const { done, value } = await reader.read()
 		if (done) break
-		length += value.byteLength
-		if (length > limit) {
+		if (length + value.byteLength > limit) {
 			await reader.cancel()
 			return undefined
 		}
-		chunks.push(value)
+		buffer.set(value, length)
+		length += value.byteLength
 	}
-	const body = new Uint8Array(length)
-	let offset = 0
-	for (const chunk of chunks) {
-		body.set(chunk, offset)
-		offset += chunk.byteLength
-	}
-	return body
+	return buffer.subarray(0, length)
 }
 
 function json(value: unknown, status: number): Response {
