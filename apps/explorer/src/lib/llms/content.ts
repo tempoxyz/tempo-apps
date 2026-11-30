@@ -190,6 +190,11 @@ export const docs = {
 	},
 	'/earn/': { hidden: 'Redirects to `/vaults?kind=earn`.' },
 	'/earn/$vault': { hidden: 'Redirects to `/vaults/$vault`.' },
+	'/zone/$zoneId/tx/$hash': {
+		title: 'Zone transaction',
+		description:
+			'A private Zone transaction and its receipt, read through the Zone RPC as the sending account. Needs that account’s signed Zone RPC authorization token in the URL fragment as `#auth=<token>`; the Zone returns only transactions the account sent.',
+	},
 	'/fee-amm': {
 		title: 'Fee AMM',
 		description:
@@ -361,6 +366,11 @@ export const docs = {
 	'/api/rpc': {
 		title: 'JSON-RPC',
 		description: `Proxies JSON-RPC 2.0 requests, single or batched, to the network’s node. Accepts ${methodList(READ_METHODS)}. Also accepts ${methodList([...PUBLIC_METHODS].filter((method) => !READ_METHODS.has(method)))}.`,
+	},
+	'/api/zone/$zoneId/tx/$hash': {
+		title: 'Zone transaction',
+		description:
+			'POST with a Zone RPC authorization token in the `x-authorization-token` header. Returns the transaction and receipt from the Zone’s RPC (read from its portal’s `rpcUrl`), or null when the token’s account did not send it.',
 	},
 	'/api/health': {
 		title: 'Health',

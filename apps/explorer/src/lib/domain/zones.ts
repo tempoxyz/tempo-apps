@@ -96,6 +96,18 @@ export function getZonePortalId(address: Address.Address): bigint | undefined {
 	return zoneId
 }
 
+export function getZonePortalAddress(zoneId: bigint): Address.Address {
+	return `${zonePortalPrefix}${zoneId.toString(16).padStart(16, '0')}`
+}
+
+/** A decimal Zone ID from a URL, within the reserved portal range. */
+export function parseZoneId(value: string): bigint | undefined {
+	if (!/^[1-9][0-9]{0,9}$/.test(value)) return
+	const zoneId = BigInt(value)
+	if (zoneId > maxZoneId) return
+	return zoneId
+}
+
 export function withdrawalQueueHashFromInput(input: Hex.Hex): Hex.Hex | null {
 	try {
 		const decoded = decodeFunctionData({

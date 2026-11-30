@@ -54,7 +54,9 @@ import { Route as ApiContractCreationAddressRouteImport } from './routes/api/con
 import { Route as ApiTokenLogoAddressRouteImport } from './routes/api/token/logo/$address'
 import { Route as ApiTxBalanceChangesHashRouteImport } from './routes/api/tx/balance-changes/$hash'
 import { Route as ApiTxTraceHashRouteImport } from './routes/api/tx/trace/$hash'
+import { Route as LayoutZoneZoneIdTxHashRouteImport } from './routes/_layout/zone/$zoneId/tx/$hash'
 import { Route as ApiAddressZonePortalAddressKindRouteImport } from './routes/api/address/zone-portal/$address/$kind'
+import { Route as ApiZoneZoneIdTxHashRouteImport } from './routes/api/zone/$zoneId/tx/$hash'
 
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
@@ -286,12 +288,22 @@ const ApiTxTraceHashRoute = ApiTxTraceHashRouteImport.update({
   path: '/api/tx/trace/$hash',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LayoutZoneZoneIdTxHashRoute = LayoutZoneZoneIdTxHashRouteImport.update({
+  id: '/zone/$zoneId/tx/$hash',
+  path: '/zone/$zoneId/tx/$hash',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const ApiAddressZonePortalAddressKindRoute =
   ApiAddressZonePortalAddressKindRouteImport.update({
     id: '/$kind',
     path: '/$kind',
     getParentRoute: () => ApiAddressZonePortalAddressRoute,
   } as any)
+const ApiZoneZoneIdTxHashRoute = ApiZoneZoneIdTxHashRouteImport.update({
+  id: '/api/zone/$zoneId/tx/$hash',
+  path: '/api/zone/$zoneId/tx/$hash',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
@@ -338,7 +350,9 @@ export interface FileRoutesByFullPath {
   '/api/token/logo/$address': typeof ApiTokenLogoAddressRoute
   '/api/tx/balance-changes/$hash': typeof ApiTxBalanceChangesHashRoute
   '/api/tx/trace/$hash': typeof ApiTxTraceHashRoute
+  '/zone/$zoneId/tx/$hash': typeof LayoutZoneZoneIdTxHashRoute
   '/api/address/zone-portal/$address/$kind': typeof ApiAddressZonePortalAddressKindRoute
+  '/api/zone/$zoneId/tx/$hash': typeof ApiZoneZoneIdTxHashRoute
 }
 export interface FileRoutesByTo {
   '/search': typeof SearchRoute
@@ -385,7 +399,9 @@ export interface FileRoutesByTo {
   '/api/token/logo/$address': typeof ApiTokenLogoAddressRoute
   '/api/tx/balance-changes/$hash': typeof ApiTxBalanceChangesHashRoute
   '/api/tx/trace/$hash': typeof ApiTxTraceHashRoute
+  '/zone/$zoneId/tx/$hash': typeof LayoutZoneZoneIdTxHashRoute
   '/api/address/zone-portal/$address/$kind': typeof ApiAddressZonePortalAddressKindRoute
+  '/api/zone/$zoneId/tx/$hash': typeof ApiZoneZoneIdTxHashRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -434,7 +450,9 @@ export interface FileRoutesById {
   '/api/token/logo/$address': typeof ApiTokenLogoAddressRoute
   '/api/tx/balance-changes/$hash': typeof ApiTxBalanceChangesHashRoute
   '/api/tx/trace/$hash': typeof ApiTxTraceHashRoute
+  '/_layout/zone/$zoneId/tx/$hash': typeof LayoutZoneZoneIdTxHashRoute
   '/api/address/zone-portal/$address/$kind': typeof ApiAddressZonePortalAddressKindRoute
+  '/api/zone/$zoneId/tx/$hash': typeof ApiZoneZoneIdTxHashRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -483,7 +501,9 @@ export interface FileRouteTypes {
     | '/api/token/logo/$address'
     | '/api/tx/balance-changes/$hash'
     | '/api/tx/trace/$hash'
+    | '/zone/$zoneId/tx/$hash'
     | '/api/address/zone-portal/$address/$kind'
+    | '/api/zone/$zoneId/tx/$hash'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/search'
@@ -530,7 +550,9 @@ export interface FileRouteTypes {
     | '/api/token/logo/$address'
     | '/api/tx/balance-changes/$hash'
     | '/api/tx/trace/$hash'
+    | '/zone/$zoneId/tx/$hash'
     | '/api/address/zone-portal/$address/$kind'
+    | '/api/zone/$zoneId/tx/$hash'
   id:
     | '__root__'
     | '/_layout'
@@ -578,7 +600,9 @@ export interface FileRouteTypes {
     | '/api/token/logo/$address'
     | '/api/tx/balance-changes/$hash'
     | '/api/tx/trace/$hash'
+    | '/_layout/zone/$zoneId/tx/$hash'
     | '/api/address/zone-portal/$address/$kind'
+    | '/api/zone/$zoneId/tx/$hash'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -601,6 +625,7 @@ export interface RootRouteChildren {
   ApiTokenLogoAddressRoute: typeof ApiTokenLogoAddressRoute
   ApiTxBalanceChangesHashRoute: typeof ApiTxBalanceChangesHashRoute
   ApiTxTraceHashRoute: typeof ApiTxTraceHashRoute
+  ApiZoneZoneIdTxHashRoute: typeof ApiZoneZoneIdTxHashRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -920,12 +945,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTxTraceHashRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_layout/zone/$zoneId/tx/$hash': {
+      id: '/_layout/zone/$zoneId/tx/$hash'
+      path: '/zone/$zoneId/tx/$hash'
+      fullPath: '/zone/$zoneId/tx/$hash'
+      preLoaderRoute: typeof LayoutZoneZoneIdTxHashRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/api/address/zone-portal/$address/$kind': {
       id: '/api/address/zone-portal/$address/$kind'
       path: '/$kind'
       fullPath: '/api/address/zone-portal/$address/$kind'
       preLoaderRoute: typeof ApiAddressZonePortalAddressKindRouteImport
       parentRoute: typeof ApiAddressZonePortalAddressRoute
+    }
+    '/api/zone/$zoneId/tx/$hash': {
+      id: '/api/zone/$zoneId/tx/$hash'
+      path: '/api/zone/$zoneId/tx/$hash'
+      fullPath: '/api/zone/$zoneId/tx/$hash'
+      preLoaderRoute: typeof ApiZoneZoneIdTxHashRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -957,6 +996,7 @@ interface LayoutRouteChildren {
   LayoutVaultsIndexRoute: typeof LayoutVaultsIndexRoute
   LayoutBlockCountdownTargetBlockRoute: typeof LayoutBlockCountdownTargetBlockRoute
   LayoutDexFromToRoute: typeof LayoutDexFromToRoute
+  LayoutZoneZoneIdTxHashRoute: typeof LayoutZoneZoneIdTxHashRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
@@ -986,6 +1026,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutVaultsIndexRoute: LayoutVaultsIndexRoute,
   LayoutBlockCountdownTargetBlockRoute: LayoutBlockCountdownTargetBlockRoute,
   LayoutDexFromToRoute: LayoutDexFromToRoute,
+  LayoutZoneZoneIdTxHashRoute: LayoutZoneZoneIdTxHashRoute,
 }
 
 const LayoutRouteWithChildren =
@@ -1026,6 +1067,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTokenLogoAddressRoute: ApiTokenLogoAddressRoute,
   ApiTxBalanceChangesHashRoute: ApiTxBalanceChangesHashRoute,
   ApiTxTraceHashRoute: ApiTxTraceHashRoute,
+  ApiZoneZoneIdTxHashRoute: ApiZoneZoneIdTxHashRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

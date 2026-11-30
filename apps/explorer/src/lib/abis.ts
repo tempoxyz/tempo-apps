@@ -258,6 +258,7 @@ export const zonePortalBatchSubmittedEvents = [
 export const zonePortalReadAbi = parseAbi([
 	'function enabledTokenCount() view returns (uint256)',
 	'function enabledTokenAt(uint256 index) view returns (address)',
+	'function rpcUrl() view returns (string)',
 ])
 
 export const zoneFactoryRegistryAbi = parseAbi([
