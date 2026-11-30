@@ -2168,6 +2168,52 @@ function createDetectors(
 			return null
 		},
 
+		configurableAccount(event: ParsedEvent) {
+			const { eventName, args, address } = event
+
+			// Only the precompile: any contract can emit an event with these names.
+			if (!Address.isEqual(address, Addresses.configurableAccount)) return null
+
+			if (
+				eventName === 'ConfigurableAccountConfigUpdated' ||
+				eventName === 'AccountUpgraded'
+			) {
+				const upgraded = eventName === 'AccountUpgraded'
+				// An upgrade installs version 1. Version 0 is the registration that
+				// an account's first transaction carries.
+				const version = 'version' in args ? args.version : 1n
+				const registered = !upgraded && version === 0n
+				const weight = args.owners.reduce((sum, owner) => sum + owner.weight, 0)
+				// "2 of 3 owners" holds only when each owner counts once.
+				const rule =
+					weight === args.owners.length
+						? `${args.threshold} of ${weight} owners`
+						: `threshold ${args.threshold} of weight ${weight}`
+				return {
+					type: upgraded
+						? 'account upgraded'
+						: registered
+							? 'account registered'
+							: 'account config updated',
+					parts: [
+						{
+							type: 'action',
+							value: upgraded
+								? 'Upgrade Account'
+								: registered
+									? 'Register Account'
+									: 'Update Account Config',
+						},
+						{ type: 'account', value: args.account },
+						{ type: 'text', value: `${registered ? 'as' : 'to'} ${rule}` },
+					],
+					note: [['Version', { type: 'text', value: String(version) }]],
+				}
+			}
+
+			return null
+		},
+
 		feeAmm(event: ParsedEvent) {
 			const { eventName, args, address } = event
 
@@ -2639,6 +2685,7 @@ export function parseKnownEvent(
 		detectors.feeManager(event) ||
 		detectors.nonce(event) ||
 		detectors.accountKeychain(event) ||
+		detectors.configurableAccount(event) ||
 		detectors.feeAmm(event) ||
 		detectors.streamChannel(event) ||
 		detectors.earn(event)
@@ -2651,7 +2698,8 @@ export function preferredEventsFilter(event: KnownEvent): boolean {
 	return (
 		event.type !== 'key authorized' &&
 		event.type !== 'key revoked' &&
-		event.type !== 'nonce incremented'
+		event.type !== 'nonce incremented' &&
+		event.type !== 'account registered'
 	)
 }
 
@@ -3341,6 +3389,7 @@ export function parseKnownEvents(
 			detectors.feeManager(event) ||
 			detectors.nonce(event) ||
 			detectors.accountKeychain(event) ||
+			detectors.configurableAccount(event) ||
 			detectors.feeAmm(event) ||
 			detectors.streamChannel(event) ||
 			createCardSpendSummary(event, dedupedEvents, createAmount) ||

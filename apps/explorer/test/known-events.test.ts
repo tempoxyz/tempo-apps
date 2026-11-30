@@ -526,6 +526,106 @@ describe('parseKnownEvents', () => {
 			)
 	})
 
+	it('describes configurable account registration, updates and upgrades', () => {
+		const owners = [
+			{ owner: accountAddress, weight: 1 },
+			{ owner: recipientAddress, weight: 1 },
+			{ owner: ZONE_5_PORTAL, weight: 1 },
+		]
+		const configUpdated = (
+			version: bigint,
+			threshold: number,
+			configOwners: typeof owners,
+			address: Address.Address = Addresses.configurableAccount,
+		) =>
+			mockLog({
+				address,
+				topics: encodeEventTopics({
+					abi: Abis.configurableAccount,
+					eventName: 'ConfigurableAccountConfigUpdated',
+					args: { account: accountAddress },
+				}) as [Hex.Hex, ...Hex.Hex[]],
+				data: encodeAbiParameters(
+					[
+						{ type: 'bytes32' },
+						{ type: 'uint64' },
+						{ type: 'uint8' },
+						{
+							type: 'tuple[]',
+							components: [
+								{ name: 'owner', type: 'address' },
+								{ name: 'weight', type: 'uint8' },
+							],
+						},
+					],
+					[zeroHash, version, threshold, configOwners],
+				),
+			})
+		const account = Address.checksum(accountAddress)
+		const describeLogs = (logs: ReturnType<typeof mockLog>[]) =>
+			parseKnownEvents(mockReceipt(logs, accountAddress), {
+				getTokenMetadata,
+			}).map((event) => [
+				event.type,
+				event.parts.map((part) => String(part.value)).join(' '),
+			])
+
+		expect(describeLogs([configUpdated(1n, 2, owners)])).toEqual([
+			[
+				'account config updated',
+				`Update Account Config ${account} to 2 of 3 owners`,
+			],
+		])
+		expect(
+			describeLogs([
+				configUpdated(2n, 3, [
+					{ owner: accountAddress, weight: 3 },
+					{ owner: recipientAddress, weight: 1 },
+				]),
+			]),
+		).toEqual([
+			[
+				'account config updated',
+				`Update Account Config ${account} to threshold 3 of weight 4`,
+			],
+		])
+		expect(describeLogs([configUpdated(0n, 2, owners)])).toEqual([
+			['account registered', `Register Account ${account} as 2 of 3 owners`],
+		])
+		expect(
+			describeLogs([
+				mockLog({
+					address: Addresses.configurableAccount,
+					topics: encodeEventTopics({
+						abi: Abis.configurableAccount,
+						eventName: 'AccountUpgraded',
+						args: { account: accountAddress, commitment: zeroHash },
+					}) as [Hex.Hex, ...Hex.Hex[]],
+					data: encodeAbiParameters(
+						[
+							{ type: 'bytes32' },
+							{ type: 'uint8' },
+							{
+								type: 'tuple[]',
+								components: [
+									{ name: 'owner', type: 'address' },
+									{ name: 'weight', type: 'uint8' },
+								],
+							},
+						],
+						[zeroHash, 2, owners.slice(0, 2)],
+					),
+				}),
+			]),
+		).toEqual([
+			['account upgraded', `Upgrade Account ${account} to 2 of 2 owners`],
+		])
+		// Any contract can emit an event with the same signature.
+		expect(describeLogs([configUpdated(1n, 2, owners, PROP_AMM_POOL)])).toEqual(
+			[],
+		)
+	})
+
 	it('preserves tip20 approvals for zone portals', () => {
 		const hash = `0x${'4'.repeat(64)}` as const
 		const amount = 500_000n
