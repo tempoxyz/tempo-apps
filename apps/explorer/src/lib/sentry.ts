@@ -12,6 +12,19 @@ function getSampleRate(value: string | undefined): number {
 const SENTRY_DSN =
 	'https://0f252c4cc335811d53f9e996b8a3450a@o4510262603481088.ingest.us.sentry.io/4510858114564096'
 
+/** Drops the URL fragment, where Zone links carry an authorization token. */
+function withoutFragment(value: string): string {
+	const index = value.indexOf('#')
+	return index === -1 ? value : value.slice(0, index)
+}
+
+function scrubRequestUrl<event extends { request?: { url?: string } }>(
+	event: event,
+): event {
+	if (event.request?.url) event.request.url = withoutFragment(event.request.url)
+	return event
+}
+
 export function initSentry(
 	router: Parameters<typeof Sentry.tanstackRouterBrowserTracingIntegration>[0],
 ): void {
@@ -26,12 +39,24 @@ export function initSentry(
 					for (const param of ['auth', 'token', 'apikey', 'api_key', 'key']) {
 						url.searchParams.delete(param)
 					}
+					url.hash = ''
 					event.request.url = url.toString()
 				} catch {
 					// Ignore invalid URLs and leave the original value in place.
 				}
 			}
-			return event
+			return scrubRequestUrl(event)
+		},
+		beforeSendTransaction: (event) => scrubRequestUrl(event),
+		beforeBreadcrumb: (breadcrumb) => {
+			const data = breadcrumb.data
+			if (data) {
+				for (const key of ['from', 'to', 'url']) {
+					if (typeof data[key] === 'string')
+						data[key] = withoutFragment(data[key])
+				}
+			}
+			return breadcrumb
 		},
 		tracesSampleRate: getSampleRate(
 			import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE,

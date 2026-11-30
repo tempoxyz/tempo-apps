@@ -93,6 +93,37 @@ describe('PostHog bootstrap', () => {
 			advanced_disable_flags: true,
 			disable_external_dependency_loading: true,
 			person_profiles: 'identified_only',
+			before_send: expect.any(Function),
+		})
+	})
+
+	it('keeps Zone link tokens out of events', () => {
+		const { window } = bootstrap('explore.tempo.xyz')
+		const config = window.posthog?._i[0]?.[1] as {
+			before_send: (event: unknown) => unknown
+		}
+		const location = window.location as { hostname: string; pathname?: string }
+
+		location.pathname = '/zone/1/tx/0xabc'
+		expect(config.before_send({ properties: {} })).toBeNull()
+
+		location.pathname = '/tx/0xabc'
+		expect(
+			config.before_send({
+				properties: {
+					$current_url: 'https://explore.tempo.xyz/tx/0xabc#auth=0x1',
+					$pathname: '/tx/0xabc',
+				},
+				$set_once: {
+					$initial_current_url: 'https://explore.tempo.xyz/#auth=0x2',
+				},
+			}),
+		).toEqual({
+			properties: {
+				$current_url: 'https://explore.tempo.xyz/tx/0xabc',
+				$pathname: '/tx/0xabc',
+			},
+			$set_once: { $initial_current_url: 'https://explore.tempo.xyz/' },
 		})
 	})
 

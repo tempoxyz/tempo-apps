@@ -36,14 +36,19 @@ describe('Zone authorization links', () => {
 		).toBeNull()
 	})
 
-	it('checks zone scope and expiry', () => {
+	it('accepts only short-lived tokens scoped to the zone', () => {
 		const scoped = parseZoneAuthorizationToken(token(7, 100, 200))
 		const unscoped = parseZoneAuthorizationToken(token(0, 100, 200))
-		if (!scoped || !unscoped) throw new Error('expected tokens')
+		const hour = parseZoneAuthorizationToken(token(7, 100, 3700))
+		const longer = parseZoneAuthorizationToken(token(7, 100, 3701))
+		if (!scoped || !unscoped || !hour || !longer)
+			throw new Error('expected tokens')
 		expect(isZoneAuthorizationUsable(scoped, 7n, 150)).toBe(true)
 		expect(isZoneAuthorizationUsable(scoped, 8n, 150)).toBe(false)
 		expect(isZoneAuthorizationUsable(scoped, 7n, 200)).toBe(false)
-		expect(isZoneAuthorizationUsable(unscoped, 8n, 150)).toBe(true)
+		expect(isZoneAuthorizationUsable(unscoped, 7n, 150)).toBe(false)
+		expect(isZoneAuthorizationUsable(hour, 7n, 150)).toBe(true)
+		expect(isZoneAuthorizationUsable(longer, 7n, 150)).toBe(false)
 	})
 
 	it('reads the token from the URL fragment', () => {

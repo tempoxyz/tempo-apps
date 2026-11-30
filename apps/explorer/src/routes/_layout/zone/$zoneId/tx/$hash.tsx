@@ -25,13 +25,27 @@ export const Route = createFileRoute('/_layout/zone/$zoneId/tx/$hash')({
 	}),
 })
 
+/** Reads the token from the fragment once, then removes it from the address bar. */
+function takeFragmentToken(): string | undefined {
+	const token = readZoneAuthorizationFragment(window.location.hash)
+	if (token) {
+		const { pathname, search } = window.location
+		window.history.replaceState(
+			window.history.state,
+			'',
+			`${pathname}${search}`,
+		)
+	}
+	return token
+}
+
 function useFragmentToken() {
-	const [token, setToken] = React.useState(() =>
-		readZoneAuthorizationFragment(window.location.hash),
-	)
+	const [token, setToken] = React.useState(takeFragmentToken)
 	React.useEffect(() => {
-		const onChange = () =>
-			setToken(readZoneAuthorizationFragment(window.location.hash))
+		const onChange = () => {
+			const next = takeFragmentToken()
+			if (next) setToken(next)
+		}
 		window.addEventListener('hashchange', onChange)
 		return () => window.removeEventListener('hashchange', onChange)
 	}, [])
@@ -47,6 +61,9 @@ function RouteComponent(): React.JSX.Element {
 		queryKey: ['zone-tx', zoneId, hash, token?.token],
 		enabled: Boolean(token),
 		retry: false,
+		staleTime: Number.POSITIVE_INFINITY,
+		refetchOnWindowFocus: false,
+		refetchOnReconnect: false,
 		queryFn: async () => {
 			const response = await fetch(`/api/zone/${zoneId}/tx/${hash}`, {
 				method: 'POST',

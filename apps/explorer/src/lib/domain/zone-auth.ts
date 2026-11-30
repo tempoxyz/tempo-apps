@@ -41,13 +41,22 @@ export function parseZoneAuthorizationToken(
 	}
 }
 
-/** Whether a token can authorize reads on `zoneId` at `now` (unix seconds). */
+/** Longest validity a link token may have. Links should be short-lived. */
+export const maxZoneLinkValiditySeconds = 60 * 60
+
+/**
+ * Whether a link token can authorize reads on `zoneId` at `now` (unix
+ * seconds). Links accept only tokens scoped to that one Zone and valid for at
+ * most an hour, stricter than the Zone RPC itself.
+ */
 export function isZoneAuthorizationUsable(
 	token: ZoneAuthorizationToken,
 	zoneId: bigint,
 	now: number,
 ): boolean {
-	if (token.zoneId !== 0 && BigInt(token.zoneId) !== zoneId) return false
+	if (BigInt(token.zoneId) !== zoneId) return false
+	if (token.expiresAt - token.issuedAt > maxZoneLinkValiditySeconds)
+		return false
 	return token.expiresAt > now
 }
 

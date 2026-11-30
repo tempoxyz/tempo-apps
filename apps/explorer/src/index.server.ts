@@ -32,6 +32,7 @@ const SENSITIVE_HEADERS = new Set([
 	'cookie',
 	'set-cookie',
 	'x-api-key',
+	'x-authorization-token',
 	'x-forwarded-for',
 ])
 
