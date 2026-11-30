@@ -43,6 +43,7 @@ export const Route = createFileRoute('/api/zone/$zoneId/tx/$hash')({
 				try {
 					const response = await fetchZoneTransaction({
 						zoneId,
+						chainId: token.chainId,
 						hash: hash.data,
 						token: token.token,
 					})

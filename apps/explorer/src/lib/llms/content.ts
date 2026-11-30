@@ -370,7 +370,7 @@ export const docs = {
 	'/api/zone/$zoneId/tx/$hash': {
 		title: 'Zone transaction',
 		description:
-			'POST with a Zone RPC authorization token in the `x-authorization-token` header. Returns the transaction and receipt from the Zone’s RPC (read from its portal’s `rpcUrl`), or null when the token’s account did not send it.',
+			'POST with a Zone RPC authorization token in the `x-authorization-token` header. Returns the transaction and receipt from the Zone’s redacted RPC, read through Tempo API with the caller’s token, or null when the token’s account did not send it. Only Zones Tempo API hosts.',
 	},
 	'/api/health': {
 		title: 'Health',

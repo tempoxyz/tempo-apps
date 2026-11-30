@@ -4,7 +4,7 @@ import {
 	parseZoneAuthorizationToken,
 	readZoneAuthorizationFragment,
 } from '../src/lib/domain/zone-auth'
-import { getZonePortalAddress, parseZoneId } from '../src/lib/domain/zones'
+import { parseZoneId } from '../src/lib/domain/zones'
 
 function hex(value: bigint, bytes: number) {
 	return value.toString(16).padStart(bytes * 2, '0')
@@ -57,13 +57,7 @@ describe('Zone authorization links', () => {
 		expect(readZoneAuthorizationFragment('')).toBeUndefined()
 	})
 
-	it('maps zone IDs to portal addresses', () => {
-		expect(getZonePortalAddress(1n)).toBe(
-			'0x5ad0000000000000000000000000000000000001',
-		)
-		expect(getZonePortalAddress(0xffffffffn)).toBe(
-			'0x5ad00000000000000000000000000000ffffffff',
-		)
+	it('parses zone IDs from the URL', () => {
 		expect(parseZoneId('7')).toBe(7n)
 		expect(parseZoneId('0')).toBeUndefined()
 		expect(parseZoneId('4294967296')).toBeUndefined()

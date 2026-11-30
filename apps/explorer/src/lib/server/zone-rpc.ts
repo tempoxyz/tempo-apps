@@ -1,9 +1,7 @@
 import type { Hex } from 'ox'
 import type { RpcTransaction, RpcTransactionReceipt } from 'viem'
-import { zonePortalReadAbi } from '#lib/abis'
 import { zoneAuthorizationHeader } from '#lib/domain/zone-auth'
-import { getZonePortalAddress } from '#lib/domain/zones'
-import { getBatchedClient } from '#wagmi.config'
+import { tempoApi } from '#lib/server/env'
 
 export type ZoneTransactionResponse = {
 	zoneId: string
@@ -20,43 +18,42 @@ export class ZoneRpcError extends Error {
 	}
 }
 
-/** The Zone's RPC URL, as its portal on Tempo publishes it. HTTPS only. */
-export async function fetchZoneRpcUrl(zoneId: bigint): Promise<URL> {
-	const value = await getBatchedClient()
-		.readContract({
-			address: getZonePortalAddress(zoneId),
-			abi: zonePortalReadAbi,
-			functionName: 'rpcUrl',
-		})
-		.catch(() => {
-			throw new ZoneRpcError('Zone not found', 404)
-		})
-
-	const url = URL.canParse(value) ? new URL(value) : undefined
-	if (url?.protocol !== 'https:')
-		throw new ZoneRpcError('Zone has no HTTPS RPC URL', 404)
-	return url
+/**
+ * Headers for Tempo API's account-token path. The explorer's API key is left
+ * out so the request is decided by the caller's token alone, never by a key's
+ * Zone delegation. Edge access headers (devnet) still go.
+ */
+function accountTokenHeaders(token: Hex.Hex): Record<string, string> {
+	const { 'tempo-api-key': _key, ...headers } = tempoApi.headers ?? {}
+	return {
+		...headers,
+		'content-type': 'application/json',
+		[zoneAuthorizationHeader]: token,
+	}
 }
 
 async function zoneRpcRequest<result>(
-	url: URL,
+	chainId: bigint,
 	token: Hex.Hex,
 	method: string,
 	params: unknown[],
 ): Promise<result> {
-	const response = await fetch(url, {
+	const response = await fetch(`${tempoApi.url}/rpc/${chainId}`, {
 		method: 'POST',
-		headers: {
-			'content-type': 'application/json',
-			[zoneAuthorizationHeader]: token,
-		},
+		headers: accountTokenHeaders(token),
 		body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-		redirect: 'error',
+		// Workers support only follow and manual; a redirect is treated as an error below.
+		redirect: 'manual',
 	})
 	if (response.status === 401 || response.status === 403)
-		throw new ZoneRpcError('Authorization rejected by the Zone', 403)
+		throw new ZoneRpcError('Authorization rejected', 403)
+	if (response.status === 404)
+		throw new ZoneRpcError('Zone not served by Tempo API', 404)
 	if (!response.ok)
-		throw new ZoneRpcError(`Zone RPC returned ${response.status}`, 502)
+		throw new ZoneRpcError(
+			'The Zone rejected the authorization or is unavailable',
+			502,
+		)
 
 	const body = (await response.json()) as {
 		result?: result
@@ -68,24 +65,26 @@ async function zoneRpcRequest<result>(
 }
 
 /**
- * Reads a Zone transaction and its receipt as the token's account. The Zone
- * RPC returns null for transactions the account did not send.
+ * Reads a Zone transaction and its receipt as the token's account, through
+ * Tempo API's account-token path to the Zone's public redacted RPC. The Zone
+ * verifies the token and returns null for transactions the account did not
+ * send.
  */
 export async function fetchZoneTransaction(params: {
 	zoneId: bigint
+	chainId: bigint
 	hash: Hex.Hex
 	token: Hex.Hex
 }): Promise<ZoneTransactionResponse> {
-	const url = await fetchZoneRpcUrl(params.zoneId)
 	const [transaction, receipt] = await Promise.all([
 		zoneRpcRequest<RpcTransaction | null>(
-			url,
+			params.chainId,
 			params.token,
 			'eth_getTransactionByHash',
 			[params.hash],
 		),
 		zoneRpcRequest<RpcTransactionReceipt | null>(
-			url,
+			params.chainId,
 			params.token,
 			'eth_getTransactionReceipt',
 			[params.hash],
