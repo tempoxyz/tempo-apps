@@ -26,12 +26,17 @@ async function sponsor(c: Context) {
 /**
  * Refuse keys this deployment does not sponsor before the keyed limiter runs,
  * so refused requests do not count against the address's keyed allowance.
+ * Refused requests are still limited per address, by the unkeyed limiter.
  */
 const requireSponsoredKey = createMiddleware(async (c, next) => {
 	const resolution = resolveApiKey(readConfig(env), c.req.param('key'))
-	if (!resolution.ok)
-		return c.json({ error: resolution.error }, resolution.status)
-	await next()
+	if (resolution.ok) return next()
+	const limited = await ipRateLimitMiddleware({ keyed: false })(
+		c,
+		async () => {},
+	)
+	if (limited) return limited
+	return c.json({ error: resolution.error }, resolution.status)
 })
 
 const app = new Hono()

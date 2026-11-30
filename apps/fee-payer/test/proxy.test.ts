@@ -220,26 +220,37 @@ describe('worker routes', () => {
 		}
 	})
 
-	it('charges the keyed limiter only for listed keys on mainnet', async () => {
+	it('charges refused keys to the unkeyed limiter, listed keys to the keyed one', async () => {
 		stubUpstream()
-		const limit = vi.fn(async () => ({ success: true }))
+		const keyed = vi.fn(async () => ({ success: true }))
+		const unkeyed = vi.fn(async () => ({ success: true }))
 		const restore = withEnv({
 			TEMPO_API_KEY: apiKey,
 			TEMPO_ENV: 'mainnet',
 			TEMPO_LEGACY_KEYS: legacyKey,
 		})
-		const previous = Reflect.get(env, 'KEYED_ADDRESS_RATE_LIMITER')
-		Reflect.set(env, 'KEYED_ADDRESS_RATE_LIMITER', { limit })
+		const previousKeyed = Reflect.get(env, 'KEYED_ADDRESS_RATE_LIMITER')
+		const previousUnkeyed = Reflect.get(env, 'ADDRESS_RATE_LIMITER')
+		Reflect.set(env, 'KEYED_ADDRESS_RATE_LIMITER', { limit: keyed })
+		Reflect.set(env, 'ADDRESS_RATE_LIMITER', { limit: unkeyed })
 		try {
 			const refused = await exports.default.fetch(rpc('/tp_unknown'))
 			expect(refused.status).toBe(401)
-			expect(limit).not.toHaveBeenCalled()
+			expect(keyed).not.toHaveBeenCalled()
+			expect(unkeyed).toHaveBeenCalledTimes(1)
 
 			const sponsored = await exports.default.fetch(rpc(`/${legacyKey}`))
 			expect(sponsored.status).toBe(200)
-			expect(limit).toHaveBeenCalledTimes(1)
+			expect(keyed).toHaveBeenCalledTimes(1)
+			expect(unkeyed).toHaveBeenCalledTimes(1)
+
+			unkeyed.mockImplementation(async () => ({ success: false }))
+			const limited = await exports.default.fetch(rpc('/tp_unknown'))
+			expect(limited.status).toBe(429)
+			expect(keyed).toHaveBeenCalledTimes(1)
 		} finally {
-			Reflect.set(env, 'KEYED_ADDRESS_RATE_LIMITER', previous)
+			Reflect.set(env, 'KEYED_ADDRESS_RATE_LIMITER', previousKeyed)
+			Reflect.set(env, 'ADDRESS_RATE_LIMITER', previousUnkeyed)
 			restore()
 		}
 	})
