@@ -3,6 +3,9 @@ import { tempo, tempoDevnet, tempoModerato } from 'viem/chains'
 /** Largest JSON-RPC body forwarded to Tempo API. */
 export const maxBodyBytes = 256 * 1024
 
+/** First allocation when reading a body; grows by doubling up to the cap. */
+const initialBodyBytes = 4 * 1024
+
 export const sponsorUrl = 'https://api.tempo.xyz/rpc/sponsor'
 
 /**
@@ -121,21 +124,30 @@ async function readBody(
 ): Promise<Uint8Array | undefined> {
 	const reader = request.body?.getReader()
 	if (!reader) return new Uint8Array()
-	// Copy each chunk into one fixed buffer as it arrives, so memory stays
-	// bounded by `limit` however the body is chunked.
-	const buffer = new Uint8Array(limit)
+	// Copy each chunk into one buffer as it arrives, growing it by doubling up
+	// to `limit`, so memory follows the bytes received however the body is
+	// chunked.
+	let buffer = new Uint8Array(Math.min(initialBodyBytes, limit))
 	let length = 0
 	for (;;) {
 		const { done, value } = await reader.read()
 		if (done) break
-		if (length + value.byteLength > limit) {
+		const needed = length + value.byteLength
+		if (needed > limit) {
 			await reader.cancel()
 			return undefined
 		}
+		if (needed > buffer.byteLength) {
+			let size = buffer.byteLength
+			while (size < needed) size *= 2
+			const grown = new Uint8Array(Math.min(size, limit))
+			grown.set(buffer.subarray(0, length))
+			buffer = grown
+		}
 		buffer.set(value, length)
-		length += value.byteLength
+		length = needed
 	}
-	return buffer.subarray(0, length)
+	return buffer.slice(0, length)
 }
 
 function json(value: unknown, status: number): Response {

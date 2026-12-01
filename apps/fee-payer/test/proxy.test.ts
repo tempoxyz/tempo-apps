@@ -175,6 +175,33 @@ describe('forward', () => {
 		expect(upstream).not.toHaveBeenCalled()
 	})
 
+	it('forwards a body sent in many small chunks intact', async () => {
+		const upstream = stubUpstream()
+		const text = JSON.stringify({
+			jsonrpc: '2.0',
+			id: 1,
+			method: 'eth_chainId',
+			params: ['x'.repeat(20_000)],
+		})
+		const bytes = new TextEncoder().encode(text)
+		let offset = 0
+		const body = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				if (offset >= bytes.length) return controller.close()
+				controller.enqueue(bytes.slice(offset, offset + 7))
+				offset += 7
+			},
+		})
+		const response = await forward(
+			new Request('https://sponsor.test/', { method: 'POST', body }),
+			{ apiKey, chainId: tempo.id },
+		)
+		expect(response.status).toBe(200)
+		const sent = upstream.mock.calls[0]?.[1]?.body as Uint8Array
+		expect(sent.byteLength).toBe(bytes.length)
+		expect(new TextDecoder().decode(sent)).toBe(text)
+	})
+
 	it('does not follow upstream redirects', async () => {
 		const upstream = vi.spyOn(globalThis, 'fetch').mockImplementation(
 			async () =>
