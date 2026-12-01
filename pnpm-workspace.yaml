@@ -131,6 +131,7 @@ workspaceConcurrency: -1
 
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
+  - '@tempoxyz/*'
   - 'accounts'
   - 'ox'
   - 'viem'

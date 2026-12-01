@@ -1,7 +1,12 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "mcp-docs-indexer",
-	"pipelines": [{"binding": "METRICS_STREAM","stream": "4438f0e5459a42a3a9732a2bd49ccbe3"}],
+	"pipelines": [
+		{
+			"binding": "METRICS_STREAM",
+			"stream": "4438f0e5459a42a3a9732a2bd49ccbe3"
+		}
+	],
 	"account_id": "ba6ee3674b03f08481e57ff9992c601e",
 	"main": "src/index.ts",
 	"compatibility_date": "2025-12-17",

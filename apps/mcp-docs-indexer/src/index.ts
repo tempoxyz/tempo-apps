@@ -1,4 +1,4 @@
-import { withWorkerMetrics } from "./lib/pipeline-metrics.js";
+import { withWorkerMetrics } from './lib/pipeline-metrics.js'
 import { searchInstance } from './lib/search-instance.js'
 import { DynamicWorkerExecutor } from '@cloudflare/codemode'
 import { recordSourceFreshness, recordIndexProgress } from './lib/freshness.js'
@@ -100,14 +100,21 @@ const worker = {
 } satisfies ExportedHandler<Env>
 
 export default {
-  fetch(request, env, ctx) {
-    return withWorkerMetrics(env, (work) => ctx.waitUntil(work), () => worker.fetch(request, env, ctx));
-  },
-  scheduled(event, env, ctx) {
-    return withWorkerMetrics(env, (work) => ctx.waitUntil(work), () => worker.scheduled(event, env, ctx));
-  },
-} satisfies ExportedHandler<Env>;
-
+	fetch(request, env, ctx) {
+		return withWorkerMetrics(
+			env,
+			(work) => ctx.waitUntil(work),
+			() => worker.fetch(request, env, ctx),
+		)
+	},
+	scheduled(event, env, ctx) {
+		return withWorkerMetrics(
+			env,
+			(work) => ctx.waitUntil(work),
+			() => worker.scheduled(event, env, ctx),
+		)
+	},
+} satisfies ExportedHandler<Env>
 
 async function trackRequest(
 	req: Request,
