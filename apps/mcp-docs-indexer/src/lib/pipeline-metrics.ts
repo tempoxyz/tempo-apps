@@ -1,12 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
 	createMetrics as createPipelineMetrics,
-	type MetricBatch,
 	type MetricsOptions,
 	type Tags,
 	type TypedMetrics as PipelineMetrics,
 } from '@tempoxyz/cfwm'
-import { Metrics as LogMetrics } from 'cloudflare-worker-metrics'
 
 type MetricsBindings = {
 	METRICS_STREAM?: MetricsOptions['pipeline']
@@ -73,40 +71,14 @@ export function withWorkerMetrics<R>(
 	})
 }
 
-function replayLogBatch(batch: MetricBatch): void {
-	const legacy = new LogMetrics()
-	for (const entry of batch.metrics) {
-		if (entry.t === 'h') {
-			for (const value of entry.values)
-				legacy.histogram(entry.n, value, entry.tags)
-		} else if (entry.t === 'c') {
-			legacy.count(entry.n, entry.v, entry.tags)
-		} else {
-			legacy.gauge(entry.n, entry.v, entry.tags)
-		}
-	}
-	legacy.flush()
-}
-
 export function createMetrics<T extends Record<string, Tags>>(options?: {
 	globalTags?: Tags
 }): TypedMetrics<T> {
-	const legacy = new LogMetrics()
 	const collectors = new WeakMap<Scope, TypedMetrics<T>>()
 	const globalTags = options?.globalTags
 
-	const logCollector: TypedMetrics<T> = {
-		count: (name, value, tags) =>
-			legacy.count(name, value, { ...globalTags, ...tags }),
-		gauge: (name, value, tags) =>
-			legacy.gauge(name, value, { ...globalTags, ...tags }),
-		histogram: (name, value, tags) =>
-			legacy.histogram(name, value, { ...globalTags, ...tags }),
-		flush: () => legacy.flush(),
-	}
-
-	function collector(scope: Scope | undefined): TypedMetrics<T> {
-		if (!scope) return logCollector
+	function collector(scope: Scope | undefined): TypedMetrics<T> | undefined {
+		if (!scope) return
 		const existing = collectors.get(scope)
 		if (existing) return existing
 		const pipeline = createPipelineMetrics<T>({
@@ -114,7 +86,6 @@ export function createMetrics<T extends Record<string, Tags>>(options?: {
 			scriptName: scope.scriptName,
 			...(scope.scriptVersion ? { scriptVersion: scope.scriptVersion } : {}),
 			...(globalTags ? { globalTags } : {}),
-			fallback: replayLogBatch,
 		})
 		const flush = () => {
 			if (!scope.pending.delete(flush)) return
@@ -148,11 +119,11 @@ export function createMetrics<T extends Record<string, Tags>>(options?: {
 
 	return {
 		count: (name, value, tags) =>
-			collector(invocation.getStore()).count(name, value, tags),
+			collector(invocation.getStore())?.count(name, value, tags),
 		gauge: (name, value, tags) =>
-			collector(invocation.getStore()).gauge(name, value, tags),
+			collector(invocation.getStore())?.gauge(name, value, tags),
 		histogram: (name, value, tags) =>
-			collector(invocation.getStore()).histogram(name, value, tags),
-		flush: () => collector(invocation.getStore()).flush(),
+			collector(invocation.getStore())?.histogram(name, value, tags),
+		flush: () => collector(invocation.getStore())?.flush(),
 	}
 }

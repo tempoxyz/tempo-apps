@@ -1,3 +1,4 @@
+import { captureMetrics } from '../../test/metrics-capture.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Executor } from '@cloudflare/codemode'
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
@@ -2345,43 +2346,39 @@ describe('dependency metrics', () => {
 		'error',
 	] as const)('records AI Search %s attempts', async (outcome) => {
 		flushWorkerMetrics()
-		const logs: string[] = []
-		const spy = vi.spyOn(console, 'log').mockImplementation((message) => {
-			logs.push(String(message))
-		})
+		const capture = captureMetrics()
 		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 		try {
-			await handleMcp(
-				new Request('https://mcp.tempo.xyz/', {
-					method: 'POST',
-					body: JSON.stringify({
-						jsonrpc: '2.0',
-						id: 1,
-						method: 'tools/call',
-						params: {
-							name: 'search',
-							arguments: {
-								query: `metrics-${outcome}`,
-								response_format: 'structured',
+			await capture.run(() =>
+				handleMcp(
+					new Request('https://mcp.tempo.xyz/', {
+						method: 'POST',
+						body: JSON.stringify({
+							jsonrpc: '2.0',
+							id: 1,
+							method: 'tools/call',
+							params: {
+								name: 'search',
+								arguments: {
+									query: `metrics-${outcome}`,
+									response_format: 'structured',
+								},
 							},
-						},
+						}),
 					}),
-				}),
-				{
-					instance: instance(async () => {
-						if (outcome === 'error') throw new Error('upstream unavailable')
-						return {
-							search_query: 'metrics',
-							chunks: [{ id: '1', text: 'a', score: 1, metadata: {} }],
-						} as AiSearchSearchResponse
-					}),
-					sources: [],
-				},
+					{
+						instance: instance(async () => {
+							if (outcome === 'error') throw new Error('upstream unavailable')
+							return {
+								search_query: 'metrics',
+								chunks: [{ id: '1', text: 'a', score: 1, metadata: {} }],
+							} as AiSearchSearchResponse
+						}),
+						sources: [],
+					},
+				),
 			)
-			flushWorkerMetrics()
-			const metrics = logs
-				.filter((x) => x.startsWith('cwm-'))
-				.flatMap((x) => JSON.parse(x.slice(4)))
+			const metrics = capture.entries()
 			expect(metrics).toContainEqual(
 				expect.objectContaining({
 					n: 'tempo_docs_mcp_ai_search_request_count',
@@ -2409,7 +2406,6 @@ describe('dependency metrics', () => {
 				).toBe(false)
 			}
 		} finally {
-			spy.mockRestore()
 			errorSpy.mockRestore()
 		}
 	})
@@ -2419,10 +2415,7 @@ describe('bounded search dependencies', () => {
 	it('records a stuck AI Search call as an error at its deadline and permits retry', async () => {
 		vi.useFakeTimers()
 		flushWorkerMetrics()
-		const logs: string[] = []
-		vi.spyOn(console, 'log').mockImplementation((message) => {
-			logs.push(String(message))
-		})
+		const capture = captureMetrics()
 		vi.spyOn(console, 'error').mockImplementation(() => {})
 		try {
 			const search = vi
@@ -2446,7 +2439,7 @@ describe('bounded search dependencies', () => {
 						},
 					}),
 				})
-			const pending = handleMcp(request(), context)
+			const pending = capture.run(() => handleMcp(request(), context))
 			await vi.waitFor(() => expect(search).toHaveBeenCalledOnce())
 			await vi.advanceTimersByTimeAsync(9001)
 			const response = await pending
@@ -2454,9 +2447,7 @@ describe('bounded search dependencies', () => {
 				result: { isError: true },
 			})
 			flushWorkerMetrics()
-			const metrics = logs
-				.filter((line) => line.startsWith('cwm-'))
-				.flatMap((line) => JSON.parse(line.slice(4)))
+			const metrics = capture.entries()
 			expect(metrics).toContainEqual(
 				expect.objectContaining({
 					n: 'tempo_docs_mcp_ai_search_error_count',

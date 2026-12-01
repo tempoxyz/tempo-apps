@@ -1,3 +1,4 @@
+import { captureMetrics } from '../../test/metrics-capture.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { healthMetrics } from './health.js'
 import { flushWorkerMetrics } from './metrics.js'
@@ -20,10 +21,7 @@ afterEach(() => {
 
 describe('healthMetrics', () => {
 	it('checks the public MCP surface and emits health metrics', async () => {
-		const logs: string[] = []
-		vi.mocked(console.log).mockImplementation((message) => {
-			logs.push(String(message))
-		})
+		const capture = captureMetrics()
 		fetchMock
 			.mockResolvedValueOnce(
 				json({ result: { serverInfo: { name: 'ai-search' } } }),
@@ -70,12 +68,11 @@ describe('healthMetrics', () => {
 				}),
 			)
 
-		await healthMetrics({ PUBLIC_MCP_ENDPOINT: 'https://mcp.tempo.xyz/' })
-		flushWorkerMetrics()
+		await capture.run(() =>
+			healthMetrics({ PUBLIC_MCP_ENDPOINT: 'https://mcp.tempo.xyz/' }),
+		)
 
-		const metrics = logs
-			.filter((message) => message.startsWith('cwm-'))
-			.flatMap((message) => JSON.parse(message.slice('cwm-'.length)))
+		const metrics = capture.entries()
 		expect(metrics).toContainEqual(
 			expect.objectContaining({
 				n: 'tempo_docs_mcp_health_ok',
