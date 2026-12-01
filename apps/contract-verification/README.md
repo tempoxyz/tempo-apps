@@ -139,6 +139,17 @@ endpoint cannot replace that hash. After success, read
 `/v2/contract/:chainId/:address?fields=transactionHash,deployment` to check the result. This repair is
 V2-only; the legacy `POST /verify/vyper` endpoint does not support it.
 
+### Production image publishing
+
+The [production workflow](../../.github/workflows/main.yml) publishes
+`tempoxyz/verification-container` through Docker STS. The
+[publish policy](https://github.com/tempoxyz/docker-sts/blob/main/policies/tempo-apps-1088411362/publish-contract-verification.json)
+authorizes the exact shared builder commit pinned in [deploy-broker.yml](../../.github/workflows/deploy-broker.yml).
+Allow the new commit in Docker STS before updating the pin. A pin-only change skips the image
+build. A change under `apps/contract-verification/` triggers the build on main. A manual run of
+the production workflow also builds the image and redeploys the other apps. Retire the previous
+commit after the image publishes successfully with the new pin.
+
 ### Development
 
 #### Prerequisites
