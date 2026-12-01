@@ -84,7 +84,7 @@ jobs:
             worker: reth-snapshots-viewer
             wrangler-config: wrangler.prd.json
             wrangler-environment: preview
-    uses: ./.github/workflows/deploy-preview.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+    uses: $/.github/workflows/deploy-preview.yml
     # Only the explorer's smoke test reads these, to pass Cloudflare Access.
     secrets:
       access-client-id: ${{ secrets.EXPLORER_PREVIEW_ACCESS_CLIENT_ID }}
@@ -115,7 +115,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Secure runner
-        uses: tempoxyz/gh-actions/actions/secure-runner@35019557465e3c38ee3468be171771fd73577584 # 2026-10-20T06-22-38Z-35019557
+        uses: tempoxyz/gh-actions/actions/secure-runner@ae362fbb5b5ff1100269c86935b781a09845144e # 2026-12-01T02-58-01Z-ae362fbb
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -132,7 +132,7 @@ jobs:
 
       - name: Post Preview Table
         if: hashFiles('previews/*.json') != ''
-        uses: ./.github/actions/post-deployment-table # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+        uses: $/.github/actions/post-deployment-table
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           deployments-path: previews
@@ -166,10 +166,10 @@ jobs:
           - reth-snapshots-viewer
     steps:
       - name: Secure runner
-        uses: tempoxyz/gh-actions/actions/secure-runner@35019557465e3c38ee3468be171771fd73577584 # 2026-10-20T06-22-38Z-35019557
+        uses: tempoxyz/gh-actions/actions/secure-runner@ae362fbb5b5ff1100269c86935b781a09845144e # 2026-12-01T02-58-01Z-ae362fbb
 
       - name: Delete the Preview through the broker
-        uses: tempoxyz/gh-actions/actions/cloudflare-deploy-broker-delete-preview@3b48f6372c71d89bb4f9b581ba523f9537dc56eb # 2026-11-29T00-40-38Z-3b48f637
+        uses: tempoxyz/gh-actions/actions/cloudflare-deploy-broker-delete-preview@ae362fbb5b5ff1100269c86935b781a09845144e # 2026-12-01T02-58-01Z-ae362fbb
         with:
           deployment-id: ${{ matrix.worker }}-pr-preview
           account-id: ba6ee3674b03f08481e57ff9992c601e
