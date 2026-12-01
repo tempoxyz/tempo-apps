@@ -932,7 +932,7 @@ async function getSnapshots(env: Env): Promise<Snapshot[]> {
 	])
 }
 
-const CACHE_VERSION = 'v31'
+const CACHE_VERSION = 'v32'
 const VIEWER_ORIGIN = 'https://snapshots.tempo.xyz'
 const SNAPSHOT_DOCS_URL =
 	'https://docs.tempo.xyz/cli/download#validator-migration-guidance'
