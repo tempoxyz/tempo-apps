@@ -15,7 +15,7 @@ jobs:
     permissions:
       id-token: write
     name: Verify
-    uses: ./.github/workflows/verify.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+    uses: $/.github/workflows/verify.yml
 
   # One Worker per environment, each built with its own CLOUDFLARE_ENV and
   # deployed in the GitHub environment named like the Worker.
@@ -34,7 +34,7 @@ jobs:
       fail-fast: false
       matrix:
         env: [testnet, mainnet, devnet, nextfork]
-    uses: ./.github/workflows/deploy-broker.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+    uses: $/.github/workflows/deploy-broker.yml
     # Compiled into the client bundle; unset means no PostHog. Exported to the
     # build command only.
     secrets:
@@ -56,7 +56,7 @@ jobs:
       id-token: write
     name: Deploy Fee Payer (moderato)
     needs: verify
-    uses: ./.github/workflows/deploy-broker.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+    uses: $/.github/workflows/deploy-broker.yml
     with:
       app: fee-payer
       worker: fee-payer-moderato
@@ -72,7 +72,7 @@ jobs:
       id-token: write
     name: Deploy Fee Payer (mainnet)
     needs: verify
-    uses: ./.github/workflows/deploy-broker.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+    uses: $/.github/workflows/deploy-broker.yml
     with:
       app: fee-payer
       worker: fee-payer-mainnet
@@ -94,7 +94,7 @@ jobs:
       id-token: write
     name: Deploy Contract Verification
     needs: verify
-    uses: ./.github/workflows/deploy-broker.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+    uses: $/.github/workflows/deploy-broker.yml
     with:
       app: contract-verification
       worker: contracts
@@ -118,7 +118,7 @@ jobs:
       id-token: write
     name: Deploy Key Manager
     needs: verify
-    uses: ./.github/workflows/deploy-broker.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+    uses: $/.github/workflows/deploy-broker.yml
     with:
       app: key-manager
 
@@ -131,7 +131,7 @@ jobs:
       id-token: write
     name: Deploy OG
     needs: verify
-    uses: ./.github/workflows/deploy-broker.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+    uses: $/.github/workflows/deploy-broker.yml
     with:
       app: og
 
@@ -144,7 +144,7 @@ jobs:
       id-token: write
     name: Deploy Tokenlist
     needs: verify
-    uses: ./.github/workflows/deploy-broker.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+    uses: $/.github/workflows/deploy-broker.yml
     with:
       app: tokenlist
       wrangler-config: dist/tokenlist/wrangler.json
@@ -159,7 +159,7 @@ jobs:
       id-token: write
     name: Deploy Reth Snapshots Viewer
     needs: verify
-    uses: ./.github/workflows/deploy-broker.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+    uses: $/.github/workflows/deploy-broker.yml
     with:
       app: reth-snapshots-viewer
       wrangler-config: wrangler.prd.json
@@ -173,7 +173,7 @@ jobs:
       id-token: write
     name: Deploy Tempo Snapshots Viewer
     needs: verify
-    uses: ./.github/workflows/deploy-broker.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+    uses: $/.github/workflows/deploy-broker.yml
     with:
       app: tempo-snapshots-viewer
       wrangler-config: wrangler.prd.json
@@ -187,7 +187,7 @@ jobs:
       id-token: write
     name: Deploy MCP Docs Indexer
     needs: verify
-    uses: ./.github/workflows/deploy-broker.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+    uses: $/.github/workflows/deploy-broker.yml
     with:
       app: mcp-docs-indexer
       wrangler-config: wrangler.jsonc

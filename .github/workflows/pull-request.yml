@@ -20,7 +20,7 @@ jobs:
     permissions:
       id-token: write
     name: Verify
-    uses: ./.github/workflows/verify.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+    uses: $/.github/workflows/verify.yml
 
   # fee-payer-moderato has preview URLs off, so it gets no Preview: a preview
   # version uploaded to it was never reachable. Its pull request build still
@@ -59,7 +59,7 @@ jobs:
 
       - name: Install dependencies
         if: steps.changes.outputs.relevant == 'true'
-        uses: ./.github/actions/install-dependencies # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+        uses: $/.github/actions/install-dependencies
 
       - name: Generate Worker types
         if: steps.changes.outputs.relevant == 'true'
