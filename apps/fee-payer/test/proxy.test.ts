@@ -148,6 +148,73 @@ describe('forward', () => {
 		expect(response.status).toBe(413)
 		expect(upstream).not.toHaveBeenCalled()
 	})
+
+	it('stops reading a body without content-length once it passes the cap', async () => {
+		const upstream = stubUpstream()
+		const chunk = new Uint8Array(64 * 1024)
+		let pulled = 0
+		let cancelled = false
+		const body = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulled++
+				controller.enqueue(chunk)
+			},
+			cancel() {
+				cancelled = true
+			},
+		})
+		const response = await forward(
+			new Request('https://sponsor.test/', { method: 'POST', body }),
+			{ apiKey, chainId: tempo.id },
+		)
+		expect(response.status).toBe(413)
+		expect(cancelled).toBe(true)
+		expect(pulled * chunk.byteLength).toBeLessThanOrEqual(
+			maxBodyBytes + 2 * chunk.byteLength,
+		)
+		expect(upstream).not.toHaveBeenCalled()
+	})
+
+	it('forwards a body sent in many small chunks intact', async () => {
+		const upstream = stubUpstream()
+		const text = JSON.stringify({
+			jsonrpc: '2.0',
+			id: 1,
+			method: 'eth_chainId',
+			params: ['x'.repeat(20_000)],
+		})
+		const bytes = new TextEncoder().encode(text)
+		let offset = 0
+		const body = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				if (offset >= bytes.length) return controller.close()
+				controller.enqueue(bytes.slice(offset, offset + 7))
+				offset += 7
+			},
+		})
+		const response = await forward(
+			new Request('https://sponsor.test/', { method: 'POST', body }),
+			{ apiKey, chainId: tempo.id },
+		)
+		expect(response.status).toBe(200)
+		const sent = upstream.mock.calls[0]?.[1]?.body as Uint8Array
+		expect(sent.byteLength).toBe(bytes.length)
+		expect(new TextDecoder().decode(sent)).toBe(text)
+	})
+
+	it('does not follow upstream redirects', async () => {
+		const upstream = vi.spyOn(globalThis, 'fetch').mockImplementation(
+			async () =>
+				new Response(null, {
+					status: 307,
+					headers: { location: 'https://elsewhere.test/' },
+				}),
+		)
+		const response = await forward(rpc('/'), { apiKey, chainId: tempo.id })
+		expect(response.status).toBe(502)
+		expect(upstream).toHaveBeenCalledTimes(1)
+		expect(upstream.mock.calls[0]?.[1]?.redirect).toBe('manual')
+	})
 })
 
 describe('worker routes', () => {
@@ -176,6 +243,41 @@ describe('worker routes', () => {
 			expect(response.status).toBe(401)
 			expect(upstream).not.toHaveBeenCalled()
 		} finally {
+			restore()
+		}
+	})
+
+	it('charges refused keys to the unkeyed limiter, listed keys to the keyed one', async () => {
+		stubUpstream()
+		const keyed = vi.fn(async () => ({ success: true }))
+		const unkeyed = vi.fn(async () => ({ success: true }))
+		const restore = withEnv({
+			TEMPO_API_KEY: apiKey,
+			TEMPO_ENV: 'mainnet',
+			TEMPO_LEGACY_KEYS: legacyKey,
+		})
+		const previousKeyed = Reflect.get(env, 'KEYED_ADDRESS_RATE_LIMITER')
+		const previousUnkeyed = Reflect.get(env, 'ADDRESS_RATE_LIMITER')
+		Reflect.set(env, 'KEYED_ADDRESS_RATE_LIMITER', { limit: keyed })
+		Reflect.set(env, 'ADDRESS_RATE_LIMITER', { limit: unkeyed })
+		try {
+			const refused = await exports.default.fetch(rpc('/tp_unknown'))
+			expect(refused.status).toBe(401)
+			expect(keyed).not.toHaveBeenCalled()
+			expect(unkeyed).toHaveBeenCalledTimes(1)
+
+			const sponsored = await exports.default.fetch(rpc(`/${legacyKey}`))
+			expect(sponsored.status).toBe(200)
+			expect(keyed).toHaveBeenCalledTimes(1)
+			expect(unkeyed).toHaveBeenCalledTimes(1)
+
+			unkeyed.mockImplementation(async () => ({ success: false }))
+			const limited = await exports.default.fetch(rpc('/tp_unknown'))
+			expect(limited.status).toBe(429)
+			expect(keyed).toHaveBeenCalledTimes(1)
+		} finally {
+			Reflect.set(env, 'KEYED_ADDRESS_RATE_LIMITER', previousKeyed)
+			Reflect.set(env, 'ADDRESS_RATE_LIMITER', previousUnkeyed)
 			restore()
 		}
 	})

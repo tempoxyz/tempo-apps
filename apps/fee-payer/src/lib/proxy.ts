@@ -3,6 +3,9 @@ import { tempo, tempoDevnet, tempoModerato } from 'viem/chains'
 /** Largest JSON-RPC body forwarded to Tempo API. */
 export const maxBodyBytes = 256 * 1024
 
+/** First allocation when reading a body; grows by doubling up to the cap. */
+const initialBodyBytes = 4 * 1024
+
 export const sponsorUrl = 'https://api.tempo.xyz/rpc/sponsor'
 
 /**
@@ -85,9 +88,8 @@ export async function forward(
 ): Promise<Response> {
 	const length = Number(request.headers.get('content-length') ?? 0)
 	if (length > maxBodyBytes) return json({ error: 'Request too large' }, 413)
-	const body = await request.arrayBuffer()
-	if (body.byteLength > maxBodyBytes)
-		return json({ error: 'Request too large' }, 413)
+	const body = await readBody(request, maxBodyBytes)
+	if (!body) return json({ error: 'Request too large' }, 413)
 
 	const url = `${sponsorUrl}/${options.chainId}`
 	const upstream = await fetch(url, {
@@ -97,7 +99,12 @@ export async function forward(
 			'tempo-api-key': options.apiKey,
 		},
 		body,
+		redirect: 'manual',
 	})
+	if (upstream.status >= 300 && upstream.status < 400) {
+		await upstream.body?.cancel()
+		return json({ error: 'Bad gateway' }, 502)
+	}
 	return new Response(upstream.body, {
 		status: upstream.status,
 		headers: {
@@ -105,6 +112,42 @@ export async function forward(
 				upstream.headers.get('content-type') ?? 'application/json',
 		},
 	})
+}
+
+/**
+ * Read the request body, stopping as soon as it exceeds `limit` bytes.
+ * Returns `undefined` when the body is too large.
+ */
+async function readBody(
+	request: Request,
+	limit: number,
+): Promise<Uint8Array | undefined> {
+	const reader = request.body?.getReader()
+	if (!reader) return new Uint8Array()
+	// Copy each chunk into one buffer as it arrives, growing it by doubling up
+	// to `limit`, so memory follows the bytes received however the body is
+	// chunked.
+	let buffer = new Uint8Array(Math.min(initialBodyBytes, limit))
+	let length = 0
+	for (;;) {
+		const { done, value } = await reader.read()
+		if (done) break
+		const needed = length + value.byteLength
+		if (needed > limit) {
+			await reader.cancel()
+			return undefined
+		}
+		if (needed > buffer.byteLength) {
+			let size = buffer.byteLength
+			while (size < needed) size *= 2
+			const grown = new Uint8Array(Math.min(size, limit))
+			grown.set(buffer.subarray(0, length))
+			buffer = grown
+		}
+		buffer.set(value, length)
+		length = needed
+	}
+	return buffer.slice(0, length)
 }
 
 function json(value: unknown, status: number): Response {

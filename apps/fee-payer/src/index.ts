@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { type Context, Hono } from 'hono'
 import { cors } from 'hono/cors'
+import { createMiddleware } from 'hono/factory'
 import { HTTPException } from 'hono/http-exception'
 import { ipRateLimitMiddleware } from './lib/ip-rate-limit.js'
 import { forward, readConfig, resolveApiKey } from './lib/proxy.js'
@@ -21,6 +22,22 @@ async function sponsor(c: Context) {
 		chainId: config.chainId,
 	})
 }
+
+/**
+ * Refuse keys this deployment does not sponsor before the keyed limiter runs,
+ * so refused requests do not count against the address's keyed allowance.
+ * Refused requests are still limited per address, by the unkeyed limiter.
+ */
+const requireSponsoredKey = createMiddleware(async (c, next) => {
+	const resolution = resolveApiKey(readConfig(env), c.req.param('key'))
+	if (resolution.ok) return next()
+	const limited = await ipRateLimitMiddleware({ keyed: false })(
+		c,
+		async () => {},
+	)
+	if (limited) return limited
+	return c.json({ error: resolution.error }, resolution.status)
+})
 
 const app = new Hono()
 	.onError((error, c) => {
@@ -43,7 +60,12 @@ const app = new Hono()
 		),
 	)
 	// Keyed path: https://sponsor.tempo.xyz/tp_abc123
-	.post('/:key{tp_.+}', ipRateLimitMiddleware({ keyed: true }), sponsor)
+	.post(
+		'/:key{tp_.+}',
+		requireSponsoredKey,
+		ipRateLimitMiddleware({ keyed: true }),
+		sponsor,
+	)
 	// Open path: https://sponsor.testnet.tempo.xyz/
 	.post('/', ipRateLimitMiddleware({ keyed: false }), sponsor)
 
