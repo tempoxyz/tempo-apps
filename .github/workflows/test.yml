@@ -44,7 +44,7 @@ jobs:
           persist-credentials: false
 
       - name: Install dependencies
-        uses: ./.github/actions/install-dependencies # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+        uses: $/.github/actions/install-dependencies
 
       - name: Generate Worker types
         run: pnpm gen:types
@@ -71,7 +71,7 @@ jobs:
           persist-credentials: false
 
       - name: Install dependencies
-        uses: ./.github/actions/install-dependencies # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+        uses: $/.github/actions/install-dependencies
 
       - name: Generate Worker types
         run: pnpm gen:types
@@ -98,7 +98,7 @@ jobs:
           persist-credentials: false
 
       - name: Install dependencies
-        uses: ./.github/actions/install-dependencies # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+        uses: $/.github/actions/install-dependencies
 
       - name: Run tests
         run: pnpm check:types && pnpm test && pnpm test:scheduled
@@ -121,7 +121,7 @@ jobs:
           persist-credentials: false
 
       - name: Install dependencies
-        uses: ./.github/actions/install-dependencies # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+        uses: $/.github/actions/install-dependencies
 
       - name: Run tests
         run: pnpm test
