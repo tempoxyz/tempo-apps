@@ -23,7 +23,7 @@
 		"@cloudflare/codemode": "catalog:",
 		"@modelcontextprotocol/sdk": "catalog:",
 		"ai": "catalog:",
-		"@tempoxyz/cfwm": "2.0.1",
+		"@tempoxyz/cfwm": "3.0.0",
 		"zod": "catalog:"
 	},
 	"devDependencies": {
