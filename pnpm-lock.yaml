@@ -303,7 +303,7 @@ importers:
         version: 0.3.6
       '@tempoxyz/lints':
         specifier: github:tempoxyz/lints
-        version: https://codeload.github.com/tempoxyz/lints/tar.gz/f9268eb2b828dbacf9f4b5d4bf6ad4541826567f
+        version: https://codeload.github.com/tempoxyz/lints/tar.gz/ae12c3702761418f3afe8dbe6e4f37a83fdd899c
       '@typescript/native-preview':
         specifier: ^7.0.0-dev.20260319.1
         version: 7.0.0-dev.20260408.1
@@ -754,8 +754,8 @@ importers:
         specifier: 'catalog:'
         version: 1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7)
       '@tempoxyz/cfwm':
-        specifier: 2.0.0
-        version: 2.0.0
+        specifier: 2.0.1
+        version: 2.0.1
       ai:
         specifier: 'catalog:'
         version: 6.0.319(zod@4.6.7)
@@ -4133,8 +4133,8 @@ packages:
     peerDependencies:
       vue: ^2.7.0 || ^3.0.0
 
-  '@tempoxyz/cfwm@2.0.0':
-    resolution: {integrity: sha512-LYjAqqjdcoNC4TYsXIelfBqtsI8MMQQi9YpBNpIyshwA4Sig7y6hu5fJbRyQ12dkk9/ferMQVLdBxOrr1A7YXA==}
+  '@tempoxyz/cfwm@2.0.1':
+    resolution: {integrity: sha512-yEvhcxZaVuG3TEOuAE93xozZ1k6tOK0qgh4JUQC9t7x9eoaRXk+AF2YI/XxBHadEQhgi7FLccQwnQsEGYKEEXg==}
 
   '@tempoxyz/ds@0.3.9':
     resolution: {integrity: sha512-us7MMsRFAGTF1LJ3pCn5WuOYZngz/TL/OPgH0oqj161PYX2uQwD/a0E0I9DSA8LtQBrxSLB4I5ls0thbvRgOSQ==}
@@ -4158,8 +4158,8 @@ packages:
       react-native-svg:
         optional: true
 
-  '@tempoxyz/lints@https://codeload.github.com/tempoxyz/lints/tar.gz/f9268eb2b828dbacf9f4b5d4bf6ad4541826567f':
-    resolution: {tarball: https://codeload.github.com/tempoxyz/lints/tar.gz/f9268eb2b828dbacf9f4b5d4bf6ad4541826567f}
+  '@tempoxyz/lints@https://codeload.github.com/tempoxyz/lints/tar.gz/ae12c3702761418f3afe8dbe6e4f37a83fdd899c':
+    resolution: {tarball: https://codeload.github.com/tempoxyz/lints/tar.gz/ae12c3702761418f3afe8dbe6e4f37a83fdd899c}
     version: 0.1.1
     engines: {node: '>=18'}
     hasBin: true
@@ -11785,7 +11785,7 @@ snapshots:
       '@tanstack/virtual-core': 3.17.5
       vue: 3.5.44(typescript@6.0.3)
 
-  '@tempoxyz/cfwm@2.0.0': {}
+  '@tempoxyz/cfwm@2.0.1': {}
 
   '@tempoxyz/ds@0.3.9(@date-fns/tz@1.5.0)(@types/react@19.2.14)(date-fns@4.4.0)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(redux@5.0.1)(typescript@6.0.3)(vue@3.5.44(typescript@6.0.3))(zyzz@0.0.44(@babel/core@7.29.7)(esbuild@0.28.1)(react@19.2.5)(rolldown@1.2.16)(rollup@4.59.0)(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3)))':
     dependencies:
@@ -11809,7 +11809,7 @@ snapshots:
       - typescript
       - vue
 
-  '@tempoxyz/lints@https://codeload.github.com/tempoxyz/lints/tar.gz/f9268eb2b828dbacf9f4b5d4bf6ad4541826567f':
+  '@tempoxyz/lints@https://codeload.github.com/tempoxyz/lints/tar.gz/ae12c3702761418f3afe8dbe6e4f37a83fdd899c':
     dependencies:
       '@ast-grep/cli': 0.40.5
       commander: 12.1.0
