@@ -1,6 +1,12 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "mcp-docs-indexer",
+	"pipelines": [
+		{
+			"binding": "METRICS_STREAM",
+			"stream": "4438f0e5459a42a3a9732a2bd49ccbe3"
+		}
+	],
 	"account_id": "ba6ee3674b03f08481e57ff9992c601e",
 	"main": "src/index.ts",
 	"compatibility_date": "2025-12-17",
@@ -40,6 +46,7 @@
 		}
 	],
 	"vars": {
+		"METRICS_SCRIPT_NAME": "mcp-docs-indexer",
 		// AI Search instance id within the namespace. Must already exist and
 		// be created after 2026-04-16 to have built-in storage support.
 		"AI_SEARCH_INSTANCE_ID": "tempo-global",

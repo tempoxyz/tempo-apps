@@ -370,3 +370,9 @@ Streamable HTTP MCP responses are server-sent events; strip the wrapper with
   every page but loses track of items that AI Search still has from previous
   runs. Recovery: re-run a forced sync, then prune from the AI Search dashboard
   if needed.
+
+## Worker metrics
+
+The Worker sends application metrics through its account's `METRICS_STREAM`
+binding with `@tempoxyz/cfwm`. Logpush handles batches that exhaust Pipeline
+retries and preserves legacy logging in environments without the binding.

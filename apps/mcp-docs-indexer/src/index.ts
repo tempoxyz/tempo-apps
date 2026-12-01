@@ -1,3 +1,4 @@
+import { withWorkerMetrics } from './lib/pipeline-metrics.js'
 import { searchInstance } from './lib/search-instance.js'
 import { DynamicWorkerExecutor } from '@cloudflare/codemode'
 import { recordSourceFreshness, recordIndexProgress } from './lib/freshness.js'
@@ -24,7 +25,7 @@ import type { Source } from './lib/sources.js'
 let cachedSourcesKey: string | undefined
 let cachedSources: Source[] | undefined
 
-export default {
+const worker = {
 	async fetch(req, env, ctx) {
 		const url = new URL(req.url)
 		return withLogContext(
@@ -94,6 +95,23 @@ export default {
 					}
 				},
 			),
+		)
+	},
+} satisfies ExportedHandler<Env>
+
+export default {
+	fetch(request, env, ctx) {
+		return withWorkerMetrics(
+			env,
+			(work) => ctx.waitUntil(work),
+			() => worker.fetch(request, env, ctx),
+		)
+	},
+	scheduled(event, env, ctx) {
+		return withWorkerMetrics(
+			env,
+			(work) => ctx.waitUntil(work),
+			() => worker.scheduled(event, env, ctx),
 		)
 	},
 } satisfies ExportedHandler<Env>
