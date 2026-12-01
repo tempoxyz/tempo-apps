@@ -307,8 +307,7 @@ pnpm --filter mcp-docs-indexer tail --format json
 Query historical runs in the Cloudflare dashboard → Workers → `mcp-docs-indexer` →
 Logs, e.g. `$.event = "source.failed"` to surface broken sources.
 
-The Worker also emits `cloudflare-worker-metrics` lines for the existing
-Cloudflare Logpush → metrics exporter → Datadog path. Metric names use the
+The Worker sends application metrics through the account’s Cloudflare Pipeline. Metric names use the
 `tempo_docs_mcp_` prefix and global tags `repository:tempo-apps`,
 `component:docs_mcp`, and `service:tempo-docs-mcp`.
 
@@ -374,5 +373,5 @@ Streamable HTTP MCP responses are server-sent events; strip the wrapper with
 ## Worker metrics
 
 The Worker sends application metrics through its account's `METRICS_STREAM`
-binding with `@tempoxyz/cfwm`. Logpush handles batches that exhaust Pipeline
-retries and preserves legacy logging in environments without the binding.
+binding with `@tempoxyz/cfwm`. The Worker logs a warning if a batch exhausts
+Pipeline retries.
