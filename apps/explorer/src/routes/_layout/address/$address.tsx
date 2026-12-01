@@ -17,11 +17,17 @@ import { formatUnits } from 'viem'
 import type { Config } from 'wagmi'
 import { Actions, Hooks } from 'wagmi/tempo'
 import * as z from 'zod/mini'
+import { accountFilterSearchSchema } from '#lib/domain/account-filter'
 import { Amount } from '#comps/Amount'
 import { AccountCard } from '#comps/AccountCard'
 import { WalletActions } from '#comps/WalletActions'
 import { ValidatorFees } from '#comps/ValidatorFees'
 import { ValidatorCard } from '#comps/ValidatorCard'
+import {
+	useVaultForAddress,
+	VaultPageLink,
+	VaultTabContent,
+} from '#comps/VaultTab'
 import { AddressCell } from '#comps/AddressCell'
 import { BalanceCell, TransferAmountCell } from '#comps/AmountCell'
 import { BreadcrumbsSlot } from '#comps/Breadcrumbs'
@@ -89,6 +95,7 @@ import {
 	getContractInfo,
 } from '#lib/domain/contracts'
 import * as Tip20 from '#lib/domain/tip20'
+import { useErc20Metadata } from '#lib/erc20'
 import {
 	addressTabSchema,
 	resolveAddressTab,
@@ -228,7 +235,7 @@ export const Route = createFileRoute('/_layout/address/$address')({
 		line: z.catch(z.optional(z.coerce.number()), undefined),
 		end: z.catch(z.optional(z.coerce.number()), undefined),
 		live: z.prefault(z.boolean(), false),
-		a: z.optional(z.string()),
+		a: accountFilterSearchSchema,
 		status: z.optional(z.enum(['success', 'reverted'])),
 		dir: z.optional(z.enum(['sent', 'received'])),
 		transferDirection: z.optional(z.enum(['in', 'out'])),
@@ -467,7 +474,7 @@ function RouteComponent() {
 	)
 	const {
 		accountType,
-		isToken,
+		isToken: isKnownToken,
 		tokenMetadata: initialTokenMetadata,
 		tokenLogoURI,
 		account,
@@ -479,15 +486,23 @@ function RouteComponent() {
 
 	Address.assert(address)
 	const isMounted = useIsMounted()
+	const isTip20 = Tip20.isTip20Address(address)
 	// Recover token identity in the browser if the loader's bounded RPC timed out.
 	const { data: queriedTokenMetadata } = Hooks.token.useGetMetadata({
 		token: address,
 		query: {
-			enabled: isMounted && isToken && !initialTokenMetadata,
+			enabled: isMounted && isKnownToken && !initialTokenMetadata,
 			initialData: initialTokenMetadata ?? undefined,
 		},
 	})
-	const tokenMetadata = initialTokenMetadata ?? queriedTokenMetadata
+	// Plain ERC-20s have no reserved prefix: probe their metadata after
+	// hydration and treat the address as a token when it answers.
+	const { data: erc20Metadata } = useErc20Metadata(address, {
+		enabled: isMounted && !isKnownToken,
+	})
+	const isToken = isKnownToken || erc20Metadata !== undefined
+	const tokenMetadata =
+		initialTokenMetadata ?? queriedTokenMetadata ?? erc20Metadata
 	const isZonePortal = isZonePortalAddress(address)
 	const hideSubmitBatches = isZonePortal && hideSubmitBatchesSearch === true
 	const [portalLive, setPortalLive] = React.useState(true)
@@ -533,12 +548,13 @@ function RouteComponent() {
 	}, [hash, isContract, tab, navigate, limit])
 
 	// Build visible tabs based on address type
-	const isTip20 = Tip20.isTip20Address(address)
 	const { data: validatorFees } = useQuery({
 		...validatorFeesQueryOptions(address),
 		enabled: isMounted && !isTip20,
 	})
 	const hasUnclaimedFees = (validatorFees?.fees.length ?? 0) > 0
+	const vault = useVaultForAddress(address)
+	const isVault = !isTip20 && Boolean(vault)
 	const visibleTabs: TabValue[] = React.useMemo(() => {
 		const tabs: TabValue[] = isZonePortal
 			? ['deposits', 'withdrawals', 'batches', 'transactions']
@@ -554,11 +570,14 @@ function RouteComponent() {
 		if (isTip20) {
 			tabs.push('token')
 		}
+		if (isVault) {
+			tabs.push('vault')
+		}
 		if (isContract) {
 			tabs.push('contract', 'interact')
 		}
 		return tabs
-	}, [isToken, isTip20, isContract, isZonePortal, hasUnclaimedFees])
+	}, [isToken, isTip20, isContract, isZonePortal, hasUnclaimedFees, isVault])
 
 	const setActiveSection = React.useCallback(
 		(newIndex: number) => {
@@ -661,7 +680,8 @@ function RouteComponent() {
 	const { data: assetsData, isLoading: assetsLoading } = useBalancesData(
 		address,
 		balancesData,
-		isMounted && !isToken,
+		// Holdings is shown for every non-TIP-20 address, plain ERC-20s included.
+		isMounted && !isTip20,
 	)
 	// Warm the first page of every non-active tab once the active tab has had a
 	// moment to start loading, so switching tabs is instant. Runs once per
@@ -724,7 +744,7 @@ function RouteComponent() {
 					holdersQueryOptions({ address, page: 1, limit }),
 				)
 
-			if (!isToken && tab !== 'holdings')
+			if (!isTip20 && tab !== 'holdings')
 				void queryClient.prefetchQuery(balancesQueryOptions(address))
 		}, 500)
 
@@ -742,6 +762,7 @@ function RouteComponent() {
 		status,
 		tab,
 		visibleTabs,
+		isTip20,
 	])
 
 	return (
@@ -890,13 +911,16 @@ function AccountCardWithTimestamps(props: {
 				virtualAddressParts={virtualAddressParts}
 			/>
 			{!isTip20 && <ValidatorCard address={address} />}
-			{isToken && (
+			{/* Wallets need a symbol to add a token, and only TIP-20s can pay
+			fees, so a symbol-less ERC-20 has no wallet action to offer. */}
+			{isToken && (isTip20 || Boolean(tokenMetadata?.symbol)) && (
 				<ClientOnly fallback={null}>
 					<WalletActions
 						address={address}
 						symbol={tokenMetadata?.symbol}
 						decimals={tokenMetadata?.decimals}
 						image={Tip20.resolveLogoURI(tokenLogoURI)}
+						feeToken={isTip20}
 					/>
 				</ClientOnly>
 			)}
@@ -1101,6 +1125,7 @@ function SectionsWrapper(props: {
 	// Track hydration to avoid SSR/client mismatch with query data
 	const isMounted = useIsMounted()
 
+	const vault = useVaultForAddress(address)
 	const isTransactionsTabActive = visibleTabs[activeSection] === 'transactions'
 	const isTransfersTabActive = visibleTabs[activeSection] === 'transfers'
 	const isHoldersTabActive = visibleTabs[activeSection] === 'holders'
@@ -1469,6 +1494,7 @@ function SectionsWrapper(props: {
 		total: holdersTotal = 0,
 		totalCapped: holdersTotalCapped = false,
 		totalBalance: holdersTotalBalance = '0',
+		unavailable: holdersUnavailable = false,
 	} = holdersData ?? {}
 
 	// Only use after mount AND when the latest edge has loaded to avoid showing
@@ -2542,7 +2568,11 @@ function SectionsWrapper(props: {
 				return {
 					title: 'Holders',
 					totalItems:
-						holdersData && (holdersTotalCapped ? '100k+' : holdersTotal),
+						holdersData && !holdersUnavailable
+							? holdersTotalCapped
+								? '100k+'
+								: holdersTotal
+							: undefined,
 					itemsLabel: 'holders',
 					content: (
 						<DataGrid
@@ -2594,7 +2624,11 @@ function SectionsWrapper(props: {
 							itemsPerPage={limit}
 							pagination="simple"
 							onPrefetchNextPage={prefetchHoldersNextPage}
-							emptyState="No holders found."
+							emptyState={
+								holdersUnavailable
+									? "Holders are unavailable: this token's balances can't be rebuilt from its transfer history."
+									: 'No holders found.'
+							}
 						/>
 					),
 				}
@@ -2604,6 +2638,16 @@ function SectionsWrapper(props: {
 					totalItems: 0,
 					itemsLabel: 'items',
 					content: <Tip20TokenTabContent address={address} />,
+				}
+			case 'vault':
+				return {
+					title: 'Vault',
+					totalItems: 0,
+					itemsLabel: 'items',
+					contextual: vault ? <VaultPageLink vault={vault} /> : null,
+					content: vault ? (
+						<VaultTabContent vault={vault} address={address} />
+					) : null,
 				}
 			case 'contract':
 				return {

@@ -1,3 +1,4 @@
+import { captureMetrics } from './metrics-capture.js'
 import {
 	createExecutionContext,
 	createScheduledController,
@@ -42,24 +43,30 @@ function testEnv(uploads: string[], lists: string[] = []): Env {
 	} as unknown as Env
 }
 
+let capture: ReturnType<typeof captureMetrics>
+
 async function runScheduled(
 	cron: string,
 	workerEnv: Env,
 	scheduledTime = Date.parse('2026-10-09T14:00:00Z'),
 ): Promise<void> {
 	const ctx = createExecutionContext()
-	await worker.scheduled(
-		createScheduledController({
-			cron,
-			scheduledTime,
-		}),
-		workerEnv,
-		ctx,
-	)
-	await waitOnExecutionContext(ctx)
+	try {
+		await worker.scheduled(
+			createScheduledController({
+				cron,
+				scheduledTime,
+			}),
+			{ ...workerEnv, ...capture.bindings } as unknown as Env,
+			ctx,
+		)
+	} finally {
+		await waitOnExecutionContext(ctx)
+	}
 }
 
 beforeEach(async () => {
+	capture = captureMetrics()
 	for (const key of [
 		'page_retries:fixture',
 		'index_progress:fixture',
@@ -93,12 +100,9 @@ afterEach(() => {
 
 describe('scheduled Worker', () => {
 	it('flushes failed ingestion health when setup throws', async () => {
-		const logs: string[] = []
 		vi.spyOn(console, 'info').mockImplementation(() => {})
 		vi.spyOn(console, 'error').mockImplementation(() => {})
-		vi.spyOn(console, 'log').mockImplementation((message) => {
-			logs.push(String(message))
-		})
+		vi.spyOn(console, 'log').mockImplementation(() => {})
 		const workerEnv = testEnv([])
 		workerEnv.AI_SEARCH = {
 			get: () => {
@@ -108,9 +112,7 @@ describe('scheduled Worker', () => {
 		await expect(runScheduled('0 * * * *', workerEnv)).rejects.toThrow(
 			'dependency unavailable',
 		)
-		const metrics = logs
-			.filter((line) => line.startsWith('cwm-'))
-			.flatMap((line) => JSON.parse(line.slice(4)))
+		const metrics = capture.entries()
 		expect(metrics).toContainEqual(
 			expect.objectContaining({ n: 'tempo_docs_mcp_ingest_ok', v: 0 }),
 		)
@@ -122,7 +124,6 @@ describe('scheduled Worker', () => {
 		'index timeout',
 	])('continues to a healthy source after %s', async (failure) => {
 		const uploads: string[] = []
-		const logs: string[] = []
 		const workerEnv = {
 			...testEnv(uploads),
 			SOURCES: JSON.stringify([
@@ -130,9 +131,7 @@ describe('scheduled Worker', () => {
 				{ id: 'other', base: 'https://other.example' },
 			]),
 		} as unknown as Env
-		vi.spyOn(console, 'log').mockImplementation((message) => {
-			logs.push(String(message))
-		})
+		vi.spyOn(console, 'log').mockImplementation(() => {})
 		vi.spyOn(console, 'info').mockImplementation(() => {})
 		vi.spyOn(console, 'error').mockImplementation(() => {})
 		vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -162,9 +161,7 @@ describe('scheduled Worker', () => {
 			}
 			await pending
 			expect(uploads).toEqual(['other/page.md'])
-			const metrics = logs
-				.filter((line) => line.startsWith('cwm-'))
-				.flatMap((line) => JSON.parse(line.slice(4)))
+			const metrics = capture.entries()
 			for (const [source, v] of [
 				['fixture', 0],
 				['other', 1],
@@ -183,7 +180,6 @@ describe('scheduled Worker', () => {
 
 	it('runs the hourly ingestion through fetch, AI Search upload, and KV state', async () => {
 		const uploads: string[] = []
-		const metricLogs: string[] = []
 		const fetchMock = vi.fn(async (input: string, _init?: RequestInit) =>
 			input === 'https://docs.example/llms.txt'
 				? new Response('- [Page](/page)', {
@@ -197,9 +193,7 @@ describe('scheduled Worker', () => {
 		)
 		vi.stubGlobal('fetch', fetchMock)
 		vi.spyOn(console, 'info').mockImplementation(() => {})
-		vi.spyOn(console, 'log').mockImplementation((message) => {
-			metricLogs.push(String(message))
-		})
+		vi.spyOn(console, 'log').mockImplementation(() => {})
 
 		await runScheduled('0 * * * *', testEnv(uploads))
 
@@ -214,9 +208,7 @@ describe('scheduled Worker', () => {
 		).toMatchObject({
 			'fixture/page.md': { id: 'item-fixture/page.md' },
 		})
-		const metrics = metricLogs
-			.filter((message) => message.startsWith('cwm-'))
-			.flatMap((message) => JSON.parse(message.slice('cwm-'.length)))
+		const metrics = capture.entries()
 		expect(metrics).toContainEqual(
 			expect.objectContaining({
 				n: 'tempo_docs_mcp_source_items',

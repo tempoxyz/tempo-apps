@@ -33,6 +33,7 @@ import {
 } from '#lib/bytecode-matching.ts'
 import type { AppEnv } from '#index.tsx'
 import { getLogger } from '#lib/logger.ts'
+import { CONTAINER_COMPILE_TIMEOUT_MS, isTimeoutError } from '#route.verify.ts'
 import { createRpcTransport } from '#lib/rpc.ts'
 
 const logger = getLogger(['tempo'])
@@ -191,15 +192,6 @@ legacyVerifyRoute.post('/vyper', async (context) => {
 			transport: createRpcTransport(rpcUrl, chainConfig.id, context.env),
 		})
 
-		const creationTransactionMetadata = body.creatorTxHash
-			? await getCreationTransactionMetadata({
-					creationTransactionHash: body.creatorTxHash,
-					address,
-					chainId,
-					client,
-				})
-			: null
-
 		const onchainBytecode = await client.getCode({ address })
 
 		if (!onchainBytecode || onchainBytecode === '0x') {
@@ -244,6 +236,7 @@ legacyVerifyRoute.post('/vyper', async (context) => {
 						compilerVersion,
 						input: stdJsonInput,
 					}),
+					signal: AbortSignal.timeout(CONTAINER_COMPILE_TIMEOUT_MS),
 				}),
 			)
 		} catch (error) {
@@ -252,6 +245,8 @@ legacyVerifyRoute.post('/vyper', async (context) => {
 				address,
 				chain,
 			})
+			if (isTimeoutError(error))
+				return sourcifyError(context, 504, 'timeout', 'Compilation timed out')
 			return sourcifyError(
 				context,
 				500,
@@ -372,6 +367,16 @@ legacyVerifyRoute.post('/vyper', async (context) => {
 				'Compiler source paths collide after normalization',
 			)
 		}
+
+		// Only matched source submissions may trigger optional factory tracing.
+		const creationTransactionMetadata = body.creatorTxHash
+			? await getCreationTransactionMetadata({
+					creationTransactionHash: body.creatorTxHash,
+					address,
+					chainId,
+					client,
+				})
+			: null
 
 		const isExactMatch = runtimeMatchResult.match === 'exact_match'
 		const auditUser = 'verification-api'

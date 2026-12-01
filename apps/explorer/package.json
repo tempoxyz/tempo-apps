@@ -50,11 +50,12 @@
 		"@tanstack/router-plugin": "catalog:",
 		"@tempo/llms": "workspace:*",
 		"@tempo/rpc-utils": "workspace:*",
+		"@tempoxyz/ds": "catalog:",
 		"abitype": "catalog:",
 		"accounts": "catalog:",
 		"animejs": "catalog:",
 		"cva": "catalog:",
-		"hono": "^4.12.31",
+		"hono": "catalog:",
 		"lucide-react": "catalog:",
 		"midcut": "catalog:",
 		"ox": "catalog:",
@@ -65,7 +66,8 @@
 		"tidx.ts": "catalog:",
 		"viem": "catalog:",
 		"wagmi": "catalog:",
-		"zod": "catalog:"
+		"zod": "catalog:",
+		"zyzz": "catalog:"
 	},
 	"devDependencies": {
 		"@cloudflare/puppeteer": "catalog:",
@@ -95,7 +97,7 @@
 		"typed-query-selector": "catalog:",
 		"unplugin-icons": "catalog:",
 		"vite": "catalog:",
-		"vite-plugin-devtools-json": "^1.0.0",
+		"vite-plugin-devtools-json": "^1.1.2",
 		"vitest": "catalog:",
 		"wrangler": "catalog:"
 	}

@@ -57,6 +57,8 @@ export const docs = {
 					fees: 'Unclaimed validator fees, when the address has any.',
 					holders: 'Holders of the token, when the address is a token.',
 					token: 'TIP-20 token metadata and configuration.',
+					vault:
+						'Vault details and a link to its vault page, when the address is a Tempo Earn or ERC-4626 vault or an Earn engine.',
 					contract: 'Contract source, ABI, and bytecode, when available.',
 					interact:
 						'Read and write contract functions, when an ABI is available.',
@@ -115,7 +117,6 @@ export const docs = {
 		title: 'Receipt',
 		description:
 			'The canonical receipt view of what a transaction did. Append `.json`, `.txt`, or `.pdf` to the hash, or send a matching `Accept` header, for a machine-readable export; `curl` and `wget` receive plain text.',
-		params: { voucher: null },
 	},
 	'/blocks': {
 		title: 'Blocks',
@@ -142,18 +143,6 @@ export const docs = {
 			'Discovered TIP-20 tokens with symbol, name, currency, holders, address, and creation time.',
 		params: { page: 'Page number.' },
 	},
-	'/dex/': {
-		title: 'Stablecoin DEX',
-		description:
-			'Stablecoin DEX overview: liquidity and volume totals, the orderbooks swaps route through with liquidity, spread, and 1-day and 30-day volume, and a live feed of recent swaps.',
-		params: {
-			tab: 'Show `pairs` or recent `swaps`.',
-			sort: 'Sort pairs by `liquidity`, `spread`, `day` volume, or `month` volume.',
-			dir: 'Sort direction: `asc` or `desc`.',
-			unverified:
-				'Include pairs and swaps with a token outside the verified token list.',
-		},
-	},
 	'/dex/$from/$to': {
 		title: 'Stablecoin DEX route',
 		description:
@@ -162,6 +151,45 @@ export const docs = {
 			amount: 'Exact input amount in human-readable token units.',
 		},
 	},
+	'/payments': {
+		title: 'Payments',
+		description:
+			'Total payment volume (TPV) and assets on platform (AOP) on Tempo: daily, weekly and lifetime TPV, end-of-day AOP, and charts of daily and weekly TPV and of daily AOP split into stablecoins, tokenized assets (RWAs) and crypto. TPV counts every transfer of an in-scope stablecoin minus mints and burns; AOP is the value of the assets held on Tempo. Days are UTC.',
+	},
+	'/markets': {
+		title: 'Markets',
+		description:
+			'Every pair on the Stablecoin DEX and PropAMM pools in one list: price, liquidity in US dollars, spread, 1-day and 30-day volume, and status (live, limited, off), with liquidity and volume totals and a merged feed of recent trades from both venues.',
+		params: {
+			venue:
+				'Show `all` venues, only the Stablecoin DEX (`dex`), or only `propamm` pools.',
+			tab: 'Show `pairs` or recent `trades`.',
+			sort: 'Sort pairs by `liquidity`, `spread`, `day` volume, or `month` volume.',
+			dir: 'Sort direction: `asc` or `desc`.',
+			unverified:
+				'Include Stablecoin DEX pairs and swaps with a token outside the verified token list.',
+		},
+	},
+	'/vaults/': {
+		title: 'Vaults',
+		description:
+			'Tempo Earn vaults and ERC-4626 vaults on Tempo, listed by asset and kind without naming who runs them: total value locked in US dollars and first deposit or deployment date, with TVL, funded-vault and asset totals that count money one vault deposits into another once. Each vault links to its page.',
+		params: {
+			kind: 'Show `all` vaults, only Tempo `earn` vaults, or only `erc4626` vaults.',
+			asset:
+				'Show only vaults holding this asset, by its token address, such as `0x20c0000000000000000000006a37da5c996874be` for OUSD.',
+			dir: 'Sort by TVL: `asc` or `desc`.',
+			unverified:
+				'Include Earn vaults outside the curated registry and ERC-4626 vaults no verified Earn vault deposits into. Totals still count verified vaults only.',
+		},
+	},
+	'/vaults/$vault': {
+		title: 'Vault',
+		description:
+			'`vault` is a Tempo Earn or ERC-4626 vault address. Shows its TVL, its share of vault TVL in the same asset, 30-day deposits, withdrawals and net flow, its deposit cap (Earn) or the Earn vaults that deposit into it (ERC-4626), recent deposits and withdrawals by amount, and its contracts and deployment.',
+	},
+	'/earn/': { hidden: 'Redirects to `/vaults?kind=earn`.' },
+	'/earn/$vault': { hidden: 'Redirects to `/vaults/$vault`.' },
 	'/fee-amm': {
 		title: 'Fee AMM',
 		description:
@@ -332,12 +360,14 @@ export const docs = {
 	},
 	'/api/rpc': {
 		title: 'JSON-RPC',
-		description: `Proxies JSON-RPC 2.0 requests, single or batched, to the network’s node. Accepts ${methodList(READ_METHODS)}. Every network except zone-prover also accepts ${methodList([...PUBLIC_METHODS].filter((method) => !READ_METHODS.has(method)))}.`,
+		description: `Proxies JSON-RPC 2.0 requests, single or batched, to the network’s node. Accepts ${methodList(READ_METHODS)}. Also accepts ${methodList([...PUBLIC_METHODS].filter((method) => !READ_METHODS.has(method)))}.`,
 	},
 	'/api/health': {
 		title: 'Health',
 		description: 'Returns `ok` when the service is up.',
 	},
+	'/dex/': { hidden: 'Redirects to `/markets?venue=dex`.' },
+	'/propamm': { hidden: 'Redirects to `/markets?venue=propamm`.' },
 	'/demo/': { hidden: 'Development-only component demos.' },
 	'/demo/address': { hidden: 'Development-only component demos.' },
 	'/demo/empty-state': { hidden: 'Development-only component demos.' },

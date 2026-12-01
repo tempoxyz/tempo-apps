@@ -6,6 +6,12 @@ import {
 	getVyperPath,
 	parseSolarVersion,
 } from './compiler.ts'
+import { allowlistSoliditySettings } from './compiler-settings.ts'
+import {
+	compileFailureResponse,
+	getActiveCompiles,
+	runCompiler,
+} from './run-compiler.ts'
 
 const headers = new Headers({
 	'X-Request-Id': Bun.randomUUIDv7(),
@@ -45,7 +51,7 @@ const server = Bun.serve({
 						{ status: 400 },
 					)
 
-				// A solar version (e.g. 0.8.36+commit.d83529b.solar.0.2.0) runs that pinned solar build
+				// A solar version (e.g. 0.8.38+commit.e7a91fc7.solar.0.3.0) runs that solar build
 				// through its solc-compatible standard JSON interface, the way Forge drives it through a
 				// solc wrapper; every other version runs solc.
 				const solar = parseSolarVersion(body.compilerVersion)
@@ -67,17 +73,26 @@ const server = Bun.serve({
 					}
 				} else compilerPath = await getSolcPath(body.compilerVersion)
 
-				// solc and solar --standard-json read from stdin
-				const proc = Bun.spawn([compilerPath, '--standard-json'], {
-					env,
-					stdin: new TextEncoder().encode(JSON.stringify(body.input)),
-					stdout: 'pipe',
-					stderr: 'pipe',
-				})
+				// Only settings that change bytecode or metadata reach the compiler, whatever the caller sent.
+				const input = {
+					...body.input,
+					settings: allowlistSoliditySettings(
+						(body.input as { settings?: unknown }).settings,
+					),
+				}
 
-				const stdout = await new Response(proc.stdout).text()
-				const stderr = await new Response(proc.stderr).text()
-				await proc.exited
+				// solc and solar --standard-json read from stdin
+				const result = await runCompiler({
+					command: [compilerPath, '--standard-json'],
+					env,
+					input,
+					signal: request.signal,
+				})
+				if (result.kind !== 'done') {
+					log('warn', 'compile_not_completed', { reason: result.kind })
+					return compileFailureResponse(result)
+				}
+				const { stdout, stderr } = result
 
 				if (stderr) log('error', 'compile_stderr', { stderr })
 
@@ -125,15 +140,16 @@ const server = Bun.serve({
 				const vyperPath = await getVyperPath(body.compilerVersion)
 
 				// vyper --standard-json reads from stdin
-				const proc = Bun.spawn([vyperPath, '--standard-json'], {
-					stdin: new TextEncoder().encode(JSON.stringify(body.input)),
-					stdout: 'pipe',
-					stderr: 'pipe',
+				const result = await runCompiler({
+					command: [vyperPath, '--standard-json'],
+					input: body.input,
+					signal: request.signal,
 				})
-
-				const stdout = await new Response(proc.stdout).text()
-				const stderr = await new Response(proc.stderr).text()
-				await proc.exited
+				if (result.kind !== 'done') {
+					log('warn', 'compile_vyper_not_completed', { reason: result.kind })
+					return compileFailureResponse(result)
+				}
+				const { stdout, stderr } = result
 
 				// Vyper < 0.4.0 outputs warnings to stderr, so only log if it looks like an error
 				if (stderr && !stderr.includes('Warning'))
@@ -161,7 +177,9 @@ const server = Bun.serve({
 		},
 		'/health': new Response('ok'),
 		'/metrics': (_, server) =>
-			new Response(`Active requests: ${server.pendingRequests}`),
+			new Response(
+				`Active requests: ${server.pendingRequests}\nActive compiles: ${getActiveCompiles()}`,
+			),
 	},
 	error: (error) => {
 		log('error', 'unhandled_server_error', {

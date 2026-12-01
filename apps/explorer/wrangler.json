@@ -1,14 +1,15 @@
 {
 	"$schema": "https://esm.sh/wrangler/config-schema.json",
+	"account_id": "ba6ee3674b03f08481e57ff9992c601e",
 	"compatibility_date": "2026-03-01",
 	"compatibility_flags": ["nodejs_compat"],
 	"version_metadata": {
 		"binding": "CF_VERSION_METADATA"
 	},
 	"main": "./src/index.server.ts",
-	"keep_vars": true,
 	"workers_dev": true,
 	"preview_urls": true,
+	"assets": { "binding": "ASSETS" },
 	"browser": { "binding": "BROWSER" },
 	"ratelimits": [
 		{
@@ -38,23 +39,21 @@
 			"routes": [
 				{
 					"custom_domain": true,
-					"zone_name": "tempo.xyz",
 					"pattern": "explore.42431.tempo.xyz"
 				},
 				{
 					"custom_domain": true,
-					"zone_name": "tempo.xyz",
 					"pattern": "explore.testnet.tempo.xyz"
 				},
 				{
 					"custom_domain": true,
-					"zone_name": "tempo.xyz",
 					"pattern": "explore.moderato.tempo.xyz"
 				}
 			],
 			"vars": {
 				"VITE_TEMPO_ENV": "testnet",
 				"VITE_SENTRY_DSN": "https://0f252c4cc335811d53f9e996b8a3450a@o4510262603481088.ingest.us.sentry.io/4510858114564096",
+				"SENTRY_DSN": "https://89ff6ef6285db2411cf84ec6335e84f9@o4510262603481088.ingest.us.sentry.io/4510858123542529",
 				"SENTRY_TRACES_SAMPLE_RATE": "0.5",
 				"VITE_SENTRY_TRACES_SAMPLE_RATE": "0.5",
 				"VITE_CONTRACT_VERIFICATION_API_BASE_URL": "https://contracts.tempo.xyz"
@@ -77,22 +76,22 @@
 			"ratelimits": [
 				{
 					"name": "REQUESTS_RATE_LIMITER",
-					"namespace_id": "1001",
+					"namespace_id": "5111",
 					"simple": { "limit": 100, "period": 10 }
 				},
 				{
 					"name": "SIMULATE_RATE_LIMITER",
-					"namespace_id": "1005",
+					"namespace_id": "5112",
 					"simple": { "limit": 30, "period": 10 }
 				},
 				{
 					"name": "ASN_RATE_LIMITER",
-					"namespace_id": "1003",
+					"namespace_id": "5113",
 					"simple": { "limit": 2000, "period": 10 }
 				},
 				{
 					"name": "GLOBAL_RATE_LIMITER",
-					"namespace_id": "1004",
+					"namespace_id": "5114",
 					"simple": { "limit": 10000, "period": 10 }
 				}
 			],
@@ -112,12 +111,10 @@
 			"routes": [
 				{
 					"custom_domain": true,
-					"zone_name": "tempo.xyz",
 					"pattern": "explore.31318.tempo.xyz"
 				},
 				{
 					"custom_domain": true,
-					"zone_name": "tempo.xyz",
 					"pattern": "explore.devnet.tempo.xyz"
 				}
 			],
@@ -136,90 +133,23 @@
 			"ratelimits": [
 				{
 					"name": "REQUESTS_RATE_LIMITER",
-					"namespace_id": "1001",
+					"namespace_id": "5121",
 					"simple": { "limit": 100, "period": 10 }
 				},
 				{
 					"name": "SIMULATE_RATE_LIMITER",
-					"namespace_id": "1005",
+					"namespace_id": "5122",
 					"simple": { "limit": 30, "period": 10 }
 				},
 				{
 					"name": "ASN_RATE_LIMITER",
-					"namespace_id": "1003",
+					"namespace_id": "5123",
 					"simple": { "limit": 2000, "period": 10 }
 				},
 				{
 					"name": "GLOBAL_RATE_LIMITER",
-					"namespace_id": "1004",
+					"namespace_id": "5124",
 					"simple": { "limit": 10000, "period": 10 }
-				}
-			],
-			"observability": {
-				"enabled": true,
-				"logs": {
-					"persist": true,
-					"enabled": true,
-					"head_sampling_rate": 1,
-					"invocation_logs": true
-				}
-			}
-		},
-		"zone-prover": {
-			"name": "explorer-zone-prover",
-			"routes": [
-				{
-					"custom_domain": true,
-					"zone_name": "tempo.xyz",
-					"pattern": "explore.zone-prover.devnet.tempo.xyz"
-				}
-			],
-			"vars": {
-				"VITE_TEMPO_ENV": "zone-prover",
-				"VITE_SENTRY_DSN": "",
-				"SENTRY_TRACES_SAMPLE_RATE": "0.5",
-				"VITE_SENTRY_TRACES_SAMPLE_RATE": "0.5",
-				"VITE_CONTRACT_VERIFICATION_API_BASE_URL": "https://contracts.tempo.xyz"
-			},
-			"version_metadata": {
-				"binding": "CF_VERSION_METADATA"
-			},
-			"workers_dev": true,
-			"browser": {
-				"binding": "BROWSER"
-			},
-			"ratelimits": [
-				{
-					"name": "REQUESTS_RATE_LIMITER",
-					"namespace_id": "1001",
-					"simple": {
-						"limit": 100,
-						"period": 10
-					}
-				},
-				{
-					"name": "SIMULATE_RATE_LIMITER",
-					"namespace_id": "1005",
-					"simple": {
-						"limit": 30,
-						"period": 10
-					}
-				},
-				{
-					"name": "ASN_RATE_LIMITER",
-					"namespace_id": "1003",
-					"simple": {
-						"limit": 2000,
-						"period": 10
-					}
-				},
-				{
-					"name": "GLOBAL_RATE_LIMITER",
-					"namespace_id": "1004",
-					"simple": {
-						"limit": 10000,
-						"period": 10
-					}
 				}
 			],
 			"observability": {
@@ -238,7 +168,6 @@
 			"routes": [
 				{
 					"custom_domain": true,
-					"zone_name": "tempo.xyz",
 					"pattern": "explore.nextfork.devnet.tempo.xyz"
 				}
 			],
@@ -257,22 +186,22 @@
 			"ratelimits": [
 				{
 					"name": "REQUESTS_RATE_LIMITER",
-					"namespace_id": "1001",
+					"namespace_id": "5131",
 					"simple": { "limit": 100, "period": 10 }
 				},
 				{
 					"name": "SIMULATE_RATE_LIMITER",
-					"namespace_id": "1005",
+					"namespace_id": "5132",
 					"simple": { "limit": 30, "period": 10 }
 				},
 				{
 					"name": "ASN_RATE_LIMITER",
-					"namespace_id": "1003",
+					"namespace_id": "5133",
 					"simple": { "limit": 2000, "period": 10 }
 				},
 				{
 					"name": "GLOBAL_RATE_LIMITER",
-					"namespace_id": "1004",
+					"namespace_id": "5134",
 					"simple": { "limit": 10000, "period": 10 }
 				}
 			],
@@ -292,28 +221,25 @@
 			"routes": [
 				{
 					"custom_domain": true,
-					"zone_name": "tempo.xyz",
 					"pattern": "explore.tempo.xyz"
 				},
 				{
 					"custom_domain": true,
-					"zone_name": "tempo.xyz",
 					"pattern": "explore.4217.tempo.xyz"
 				},
 				{
 					"custom_domain": true,
-					"zone_name": "tempo.xyz",
 					"pattern": "explore.mainnet.tempo.xyz"
 				},
 				{
 					"custom_domain": true,
-					"zone_name": "tempo.xyz",
 					"pattern": "explore.presto.tempo.xyz"
 				}
 			],
 			"vars": {
 				"VITE_TEMPO_ENV": "mainnet",
 				"VITE_SENTRY_DSN": "https://0f252c4cc335811d53f9e996b8a3450a@o4510262603481088.ingest.us.sentry.io/4510858114564096",
+				"SENTRY_DSN": "https://0f252c4cc335811d53f9e996b8a3450a@o4510262603481088.ingest.us.sentry.io/4510858114564096",
 				"SENTRY_TRACES_SAMPLE_RATE": "0.5",
 				"VITE_SENTRY_TRACES_SAMPLE_RATE": "0.5",
 				"VITE_CONTRACT_VERIFICATION_API_BASE_URL": "https://contracts.tempo.xyz"
@@ -326,22 +252,22 @@
 			"ratelimits": [
 				{
 					"name": "REQUESTS_RATE_LIMITER",
-					"namespace_id": "1001",
+					"namespace_id": "5101",
 					"simple": { "limit": 100, "period": 10 }
 				},
 				{
 					"name": "SIMULATE_RATE_LIMITER",
-					"namespace_id": "1005",
+					"namespace_id": "5102",
 					"simple": { "limit": 30, "period": 10 }
 				},
 				{
 					"name": "ASN_RATE_LIMITER",
-					"namespace_id": "1003",
+					"namespace_id": "5103",
 					"simple": { "limit": 2000, "period": 10 }
 				},
 				{
 					"name": "GLOBAL_RATE_LIMITER",
-					"namespace_id": "1004",
+					"namespace_id": "5104",
 					"simple": { "limit": 10000, "period": 10 }
 				}
 			],

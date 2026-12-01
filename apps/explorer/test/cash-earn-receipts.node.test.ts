@@ -43,8 +43,8 @@ function describeFixture(
 }
 
 describe('Tempo Cash Earn receipts', () => {
-	test('a card purchase funded from Earn reads as a card payment', () => {
-		expect(describeFixture('cash-card-earn')).toEqual(['Card Payment'])
+	test('a legacy Earn withdrawal without a card event keeps its withdrawal label', () => {
+		expect(describeFixture('cash-card-earn')).toEqual(['Withdrew from Earn'])
 	})
 
 	test('look-alike token logs do not make a card payment', () => {

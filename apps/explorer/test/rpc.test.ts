@@ -18,8 +18,8 @@ describe('Explorer Orchestra routing', () => {
 	it.each([
 		['mainnet', 4217, 'https://rpc.tempo.xyz'],
 		['testnet', 42431, 'https://rpc.testnet.tempo.xyz'],
-		['devnet', 31318, 'https://rpc.devnet.tempoxyz.dev'],
-		['nextfork', 31318, 'https://rpc-nextfork.devnet.tempoxyz.dev'],
+		['devnet', 31318, 'https://rpc.devnet.tempoxyz.net'],
+		['nextfork', 31318, 'https://rpc-nextfork.devnet.tempoxyz.net'],
 	])('selects %s independently of request host and chain ID', (environment, chainId, url) => {
 		expect(
 			getExplorerRpcBackend(environment, 'explorer:test-credential'),
@@ -174,4 +174,23 @@ describe('Explorer RPC forwarding in Workers', () => {
 		expect(response.headers.get('Location')).toBeNull()
 		expect(upstream).toHaveBeenCalledOnce()
 	})
+})
+
+it.each([
+	'eth_simulateV1',
+	'debug_traceTransaction',
+	'debug_traceCall',
+	'debug_traceCallMany',
+])('rejects %s even inside an otherwise valid RPC batch', async (method) => {
+	const fetcher = vi.fn()
+	vi.stubGlobal('fetch', fetcher)
+	const response = await forwardRpc(
+		request([
+			{ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] },
+			{ jsonrpc: '2.0', id: 2, method, params: [] },
+		]),
+		target,
+	)
+	expect(response.status).toBe(400)
+	expect(fetcher).not.toHaveBeenCalled()
 })

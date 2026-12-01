@@ -60,6 +60,7 @@ const VERBS: Record<string, string> = {
 /** Whole labels whose past tense isn't just their first verb conjugated. */
 const LABELS: Record<string, string> = {
 	Approve: 'Approved spending',
+	'Card Spend': 'Card Payment',
 	'Open Payment Channel': 'Opened payment channel',
 	'Close Payment Channel': 'Closed payment channel',
 	'Add Funds to Payment Channel': 'Added funds to payment channel',

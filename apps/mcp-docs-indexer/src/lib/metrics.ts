@@ -1,4 +1,4 @@
-import { createMetrics } from 'cloudflare-worker-metrics'
+import { createMetrics } from './pipeline-metrics.js'
 import { requestTraffic } from './log.js'
 import type { SourceIndexStatus, SyncReport } from './ingest.js'
 
