@@ -34,7 +34,7 @@ describe('devnet backend overrides', () => {
 		expect(getDevnetBackend('devnet', 'tidx')).toBeUndefined()
 		expect(getExplorerRpcBackend('devnet', 'explorer:test')).toEqual({
 			chainId: 31318,
-			url: 'https://rpc.devnet.tempoxyz.dev',
+			url: 'https://rpc.devnet.tempoxyz.net',
 			headers: { Authorization: `Basic ${btoa('explorer:test')}` },
 		})
 	})
@@ -65,7 +65,7 @@ describe('devnet backend overrides', () => {
 
 		expect(getExplorerRpcBackend('nextfork', 'explorer:test')).toMatchObject({
 			chainId: 31318,
-			url: 'https://rpc-nextfork.devnet.tempoxyz.dev',
+			url: 'https://rpc-nextfork.devnet.tempoxyz.net',
 		})
 		for (const environment of ['nextfork', 'testnet', 'mainnet']) {
 			vi.stubEnv('VITE_TEMPO_ENV', environment)
@@ -88,7 +88,7 @@ describe('devnet backend overrides', () => {
 		expect(getDevnetBackend('devnet', 'rpc')).toBeUndefined()
 		expect(getChainBackend(31318, 'tidx')).toBeUndefined()
 		expect(getExplorerRpcBackend('devnet', 'explorer:test')).toMatchObject({
-			url: 'https://rpc.devnet.tempoxyz.dev',
+			url: 'https://rpc.devnet.tempoxyz.net',
 		})
 	})
 
@@ -181,14 +181,16 @@ describe('connected devnet chain', () => {
 		vi.resetModules()
 		const { connectedTempoDevnet } = await import('#lib/chains')
 		expect(connectedTempoDevnet.rpcUrls.default).toEqual({
-			http: ['https://rpc.devnet.tempoxyz.dev'],
+			http: ['https://rpc.devnet.tempoxyz.net'],
 		})
 	})
 
-	it("is viem's devnet chain otherwise", async () => {
+	it('uses the public devnet HTTP and WebSocket endpoints by default', async () => {
 		vi.resetModules()
 		const { connectedTempoDevnet } = await import('#lib/chains')
-		const { tempoDevnet } = await import('viem/chains')
-		expect(connectedTempoDevnet).toBe(tempoDevnet)
+		expect(connectedTempoDevnet.rpcUrls.default).toEqual({
+			http: ['https://rpc.devnet.tempoxyz.net'],
+			webSocket: ['wss://rpc.devnet.tempoxyz.net'],
+		})
 	})
 })

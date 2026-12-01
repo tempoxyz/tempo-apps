@@ -1,4 +1,5 @@
 export const DEFAULT_RPC_CONCURRENCY = 5
+export const DEVNET_RPC_HOST = 'rpc.devnet.tempoxyz.net'
 
 export async function mapWithConcurrency<T, R>(
 	items: T[],
