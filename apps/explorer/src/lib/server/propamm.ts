@@ -165,6 +165,8 @@ async function loadMeta(
 		quote: Address
 	}
 	const parsed: Parsed[] = []
+	// Managed pairs the pool removed: read, so they don't make the snapshot incomplete.
+	let removed = 0
 	let offset = 0
 	for (const config of configs) {
 		const size = config.version === 'v1' ? 4 : 1
@@ -199,6 +201,7 @@ async function loadMeta(
 				console.error(
 					`Managed propAMM pair ${config.address}:${config.pairIndex} is not live`,
 				)
+				removed++
 				continue
 			}
 			parsed.push({
@@ -267,7 +270,7 @@ async function loadMeta(
 				: null
 		return base && quote ? [{ ...pool, base, quote, usdSide }] : []
 	})
-	return { pools, complete: pools.length === configs.length }
+	return { pools, complete: pools.length + removed === configs.length }
 }
 
 function readMeta(chainId: number): Promise<MetaSnapshot> {
@@ -382,18 +385,31 @@ export async function getPropAmmPools(): Promise<PropAmmSnapshot> {
 		} else if (pool.config.version === 'managed') {
 			const paused = value(2) as boolean | undefined
 			const pair = value(3) as
-				| { access: number; maxOracleAge: bigint }
+				| {
+						access: number
+						maxOracleAge: bigint
+						oracle: Address
+						oracleDecimals: number
+				  }
 				| undefined
-			const latest = value(4) as readonly [bigint, bigint] | undefined
-			if (latest && latest[0] > 0n)
-				price = Number(formatUnits(latest[0], pool.oracleDecimals ?? 0))
+			// The oracle read is the cached one: after the owner replaces it,
+			// the price is unknown until the cached details expire.
+			const oracleCurrent =
+				pair !== undefined && pair.oracle.toLowerCase() === pool.oracle
+			const latest = oracleCurrent
+				? (value(4) as readonly [bigint, bigint] | undefined)
+				: undefined
+			// A zero price is no price, whatever its timestamp.
+			const priced = latest !== undefined && latest[0] > 0n
+			if (priced && pair)
+				price = Number(formatUnits(latest[0], Number(pair.oracleDecimals)))
 			state =
 				paused === undefined || pair === undefined
 					? 'unknown'
 					: managedState({
 							paused,
 							access: Number(pair.access),
-							priceAt: latest ? Number(latest[1]) : null,
+							priceAt: priced ? Number(latest[1]) : null,
 							maxOracleAge: Number(pair.maxOracleAge),
 							now,
 						})
