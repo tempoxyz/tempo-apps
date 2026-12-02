@@ -15,6 +15,7 @@ import type { DexPoolToken } from '#lib/dex-pools'
 import { parseRouteAmount } from '#lib/dex-route'
 import {
 	decodeHotWord,
+	managedState,
 	type PropAmmPool,
 	type PropAmmPoolConfig,
 	type PropAmmSnapshot,
@@ -56,11 +57,26 @@ const venueAbi = parseAbi([
 	'event Fill(uint16 indexed pairIndex, address indexed taker, bytes32 indexed ref, uint64 sponsorId, bool baseIn, uint128 amountIn, uint128 amountOut, uint96 makerMid, uint32 seq)',
 ])
 
+/**
+ * propAMM ManagedDirectPropAMM (tempoxyz/propAMM
+ * contracts/src/managed/interfaces/IManagedDirectPropAMM.sol): many
+ * oracle-priced pairs over one shared inventory.
+ */
+const managedAbi = parseAbi([
+	'struct Pair { address base; address quote; address oracle; uint8 baseDecimals; uint8 quoteDecimals; uint8 oracleDecimals; uint256 priceScale; uint256 maxOracleAge; uint256 maxPriceDeviationBps; uint8 access; }',
+	'function pair(uint16 pairIndex) view returns (Pair)',
+	'function paused() view returns (bool)',
+	'event TradeExecuted(uint16 indexed pairIndex, address indexed taker, bytes32 indexed customerId, uint64 sponsorId, bytes32 tradeId, address tokenIn, address tokenOut, uint256 amountIn, uint256 amountOut, uint256 oraclePrice, uint256 oracleUpdatedAt)',
+])
+
 const tradeExecuted = toEventSelector(
 	'TradeExecuted(address,address,bytes32,bytes32,address,address,uint256,uint256,uint256,uint256)',
 )
 const fill = toEventSelector(
 	'Fill(uint16,address,bytes32,uint64,bool,uint128,uint128,uint96,uint32)',
+)
+const managedTradeExecuted = toEventSelector(
+	'TradeExecuted(uint16,address,bytes32,uint64,bytes32,address,address,uint256,uint256,uint256,uint256)',
 )
 
 /**
@@ -89,7 +105,7 @@ type PoolMeta = {
 	key: string
 	base: DexPoolToken
 	quote: DexPoolToken
-	/** v1 only. */
+	/** v1 and managed only. */
 	oracle?: Address
 	oracleDecimals?: number
 	/** The side valued in US dollars: the quote when it is a USD token, else the base when that is; null when neither is. */
@@ -137,7 +153,7 @@ async function loadMeta(
 				: [
 						{
 							address: config.address,
-							abi: venueAbi,
+							abi: config.version === 'managed' ? managedAbi : venueAbi,
 							functionName: 'pair',
 							args: [config.pairIndex],
 						},
@@ -149,6 +165,8 @@ async function loadMeta(
 		quote: Address
 	}
 	const parsed: Parsed[] = []
+	// Managed pairs the pool removed: read, so they don't make the snapshot incomplete.
+	let removed = 0
 	let offset = 0
 	for (const config of configs) {
 		const size = config.version === 'v1' ? 4 : 1
@@ -169,6 +187,30 @@ async function loadMeta(
 				quote: lower(quote),
 				oracle: lower(oracle),
 				oracleDecimals: Number(oracleDecimals),
+			})
+		} else if (config.version === 'managed') {
+			const pair = values[0] as {
+				base: Address
+				quote: Address
+				oracle: Address
+				oracleDecimals: number
+				access: number
+			}
+			// A removed or unknown pair reads all zero.
+			if (Number(pair.access) === 0) {
+				console.error(
+					`Managed propAMM pair ${config.address}:${config.pairIndex} is not live`,
+				)
+				removed++
+				continue
+			}
+			parsed.push({
+				config,
+				key: poolKey(config),
+				base: lower(pair.base),
+				quote: lower(pair.quote),
+				oracle: lower(pair.oracle),
+				oracleDecimals: Number(pair.oracleDecimals),
 			})
 		} else {
 			const pair = values[0] as { base: Address; quote: Address }
@@ -228,7 +270,7 @@ async function loadMeta(
 				: null
 		return base && quote ? [{ ...pool, base, quote, usdSide }] : []
 	})
-	return { pools, complete: pools.length === configs.length }
+	return { pools, complete: pools.length + removed === configs.length }
 }
 
 function readMeta(chainId: number): Promise<MetaSnapshot> {
@@ -269,16 +311,36 @@ export async function getPropAmmPools(): Promise<PropAmmSnapshot> {
 							functionName: 'latestPrice',
 						},
 					]
-				: [
-						{ address, abi: venueAbi, functionName: 'pair', args: [pairIndex] },
-						{
-							address,
-							abi: venueAbi,
-							functionName: 'hotWord',
-							args: [pairIndex],
-						},
-						{ address, abi: venueAbi, functionName: 'halted' },
-					]
+				: pool.config.version === 'managed'
+					? [
+							{ address, abi: managedAbi, functionName: 'paused' },
+							{
+								address,
+								abi: managedAbi,
+								functionName: 'pair',
+								args: [pairIndex],
+							},
+							{
+								address: pool.oracle as Address,
+								abi: oracleAbi,
+								functionName: 'latestPrice',
+							},
+						]
+					: [
+							{
+								address,
+								abi: venueAbi,
+								functionName: 'pair',
+								args: [pairIndex],
+							},
+							{
+								address,
+								abi: venueAbi,
+								functionName: 'hotWord',
+								args: [pairIndex],
+							},
+							{ address, abi: venueAbi, functionName: 'halted' },
+						]
 		return [...balances, ...state]
 	})
 	const results = await multicall(calls.flat())
@@ -318,6 +380,37 @@ export async function getPropAmmPools(): Promise<PropAmmSnapshot> {
 							priceAt: latest ? Number(latest[1]) : null,
 							maxOracleAge:
 								maxOracleAge === undefined ? null : Number(maxOracleAge),
+							now,
+						})
+		} else if (pool.config.version === 'managed') {
+			const paused = value(2) as boolean | undefined
+			const pair = value(3) as
+				| {
+						access: number
+						maxOracleAge: bigint
+						oracle: Address
+						oracleDecimals: number
+				  }
+				| undefined
+			// The oracle read is the cached one: after the owner replaces it,
+			// the price is unknown until the cached details expire.
+			const oracleCurrent =
+				pair !== undefined && pair.oracle.toLowerCase() === pool.oracle
+			const latest = oracleCurrent
+				? (value(4) as readonly [bigint, bigint] | undefined)
+				: undefined
+			// A zero price is no price, whatever its timestamp.
+			const priced = latest !== undefined && latest[0] > 0n
+			if (priced && pair)
+				price = Number(formatUnits(latest[0], Number(pair.oracleDecimals)))
+			state =
+				paused === undefined || pair === undefined
+					? 'unknown'
+					: managedState({
+							paused,
+							access: Number(pair.access),
+							priceAt: priced ? Number(latest[1]) : null,
+							maxOracleAge: Number(pair.maxOracleAge),
 							now,
 						})
 		} else {
@@ -374,6 +467,8 @@ type Raw = Record<string, unknown>
 
 const fillSignature =
 	'Fill(uint16 indexed pairIndex, address indexed taker, bytes32 indexed ref, uint64 sponsorId, bool baseIn, uint128 amountIn, uint128 amountOut, uint96 makerMid, uint32 seq)'
+const managedTradeExecutedSignature =
+	'TradeExecuted(uint16 indexed pairIndex, address indexed taker, bytes32 indexed customerId, uint64 sponsorId, bytes32 tradeId, address tokenIn, address tokenOut, uint256 amountIn, uint256 amountOut, uint256 oraclePrice, uint256 oracleUpdatedAt)'
 const tradeExecutedSignature =
 	'TradeExecuted(address indexed taker, address indexed recipient, bytes32 indexed customerId, bytes32 tradeId, address tokenIn, address tokenOut, uint256 amountIn, uint256 amountOut, uint256 oraclePrice, uint256 oracleUpdatedAt)'
 
@@ -411,7 +506,8 @@ async function readTotals(
 	const day = sqlTime((now - 86_400) * 1000)
 	const v1 = pools.filter((pool) => pool.config.version === 'v1')
 	const v2 = pools.filter((pool) => pool.config.version === 'v2')
-	const [v1Rows, v2Rows] = await Promise.all([
+	const managed = pools.filter((pool) => pool.config.version === 'managed')
+	const [v1Rows, v2Rows, managedRows] = await Promise.all([
 		v1.length === 0
 			? []
 			: indexer(
@@ -433,6 +529,17 @@ async function readTotals(
 						AND block_timestamp >= '${month}'
 					GROUP BY address, pair, base_in`,
 					fillSignature,
+				),
+		managed.length === 0
+			? []
+			: indexer(
+					chainId,
+					`SELECT address, "pairIndex" AS pair, "tokenIn" AS token_in, ${sums(day)}
+					FROM tradeexecuted
+					WHERE address IN (${list(new Set(managed.map((pool) => pool.config.address)))})
+						AND block_timestamp >= '${month}'
+					GROUP BY address, pair, token_in`,
+					managedTradeExecutedSignature,
 				),
 	])
 
@@ -473,6 +580,15 @@ async function readTotals(
 		)
 		if (pool) add(pool, row, Number(row.base_in) === 1 || row.base_in === true)
 	}
+	for (const row of managedRows) {
+		const address = addressOf(row.address)
+		const pair = Number(row.pair)
+		const pool = managed.find(
+			(pool) =>
+				pool.config.address === address && pool.config.pairIndex === pair,
+		)
+		if (pool) add(pool, row, addressOf(row.token_in) === pool.base.address)
+	}
 	return totals
 }
 
@@ -493,6 +609,7 @@ async function readTrades(
 		),
 	]
 	const v2 = pools.filter((pool) => pool.config.version === 'v2')
+	const managed = pools.filter((pool) => pool.config.version === 'managed')
 	const matches = [
 		...(v1.length > 0
 			? [`(selector = '${tradeExecuted}' AND address IN (${list(v1)}))`]
@@ -500,6 +617,10 @@ async function readTrades(
 		...v2.map(
 			(pool) =>
 				`(selector = '${fill}' AND address = '${pool.config.address}' AND topic1 = '${pad(toHex(pool.config.pairIndex), { size: 32 })}')`,
+		),
+		...managed.map(
+			(pool) =>
+				`(selector = '${managedTradeExecuted}' AND address = '${pool.config.address}' AND topic1 = '${pad(toHex(pool.config.pairIndex), { size: 32 })}')`,
 		),
 	]
 	const rows = await indexer(
@@ -538,6 +659,21 @@ function toTrade(row: Raw, pools: readonly PoolMeta[]): PropAmmTrade[] {
 		)
 		if (!pool) return []
 		const { args } = decodeEventLog({ abi: directAbi, topics, data })
+		trade = {
+			taker: args.taker,
+			baseIn: args.tokenIn.toLowerCase() === pool.base.address,
+			in: args.amountIn,
+			out: args.amountOut,
+		}
+	} else if (selector === managedTradeExecuted) {
+		const { args } = decodeEventLog({ abi: managedAbi, topics, data })
+		pool = pools.find(
+			(pool) =>
+				pool.config.version === 'managed' &&
+				pool.config.address === address &&
+				pool.config.pairIndex === args.pairIndex,
+		)
+		if (!pool) return []
 		trade = {
 			taker: args.taker,
 			baseIn: args.tokenIn.toLowerCase() === pool.base.address,
@@ -645,6 +781,17 @@ const directQuoteAbi = parseAbi([
 	'function quoteExactInput(bool baseToQuote, uint256 amountIn) view returns (uint256 amountOut, uint256 price, uint256 updatedAt)',
 ])
 
+/** A managed pair's oracle-priced quote for a taker (IManagedDirectPropAMM.quoteExactInput). */
+const managedQuoteAbi = parseAbi([
+	'function quoteExactInput(uint16 pairIndex, address taker, bool baseToQuote, uint256 amountIn) view returns (uint256 amountOut, uint256 price, uint256 updatedAt)',
+])
+
+/**
+ * The taker a managed quote names. Its fee comes from the pair's hook, if
+ * any, so this is the quote for a taker with no hook-specific fee.
+ */
+const QUOTE_TAKER = '0x0000000000000000000000000000000000000001'
+
 /** v2's quote, which refuses a swap its inventory can't fill (IVenue.quote). */
 const venueQuoteAbi = parseAbi([
 	'function quote(uint16 pairIndex, address tokenIn, address tokenOut, uint128 amount, bool exactIn) view returns (uint128 amountIn, uint128 amountOut)',
@@ -710,20 +857,36 @@ export async function getPropAmmQuotes(
 						{ address, abi: directAbi, functionName: 'paused' },
 						balance,
 					]
-				: [
-						{
-							address,
-							abi: venueQuoteAbi,
-							functionName: 'quote',
-							args: [
-								pairIndex,
-								tokenIn.address,
-								tokenOut.address,
-								amountIn,
-								true,
-							],
-						},
-					]
+				: pool.config.version === 'managed'
+					? [
+							{
+								address,
+								abi: managedQuoteAbi,
+								functionName: 'quoteExactInput',
+								args: [
+									pairIndex,
+									QUOTE_TAKER,
+									tokenIn.address === pool.base.address,
+									amountIn,
+								],
+							},
+							{ address, abi: managedAbi, functionName: 'paused' },
+							balance,
+						]
+					: [
+							{
+								address,
+								abi: venueQuoteAbi,
+								functionName: 'quote',
+								args: [
+									pairIndex,
+									tokenIn.address,
+									tokenOut.address,
+									amountIn,
+									true,
+								],
+							},
+						]
 		return calls
 	})
 	const results = await withDeadline(
@@ -753,11 +916,11 @@ export async function getPropAmmQuotes(
 			}
 		}
 		const amountOut =
-			pool.config.version === 'v1'
+			pool.config.version !== 'v2'
 				? (quote.result as readonly [bigint, bigint, bigint])[0]
 				: (quote.result as readonly [bigint, bigint])[1]
-		// v1's quote reads only its oracle, so check the pool can trade and pay out.
-		if (pool.config.version === 'v1') {
+		// v1's and managed quotes read only the oracle, so check the pool can trade and pay out.
+		if (pool.config.version !== 'v2') {
 			if (paused?.status !== 'success' || paused.result === true)
 				return { ...base, amountOut: null, status: 'unavailable' }
 			// An unread balance can't confirm the pool pays out.

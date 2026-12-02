@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
 	decodeHotWord,
+	managedState,
 	type PropAmmPool,
 	sortPropAmmPools,
 	v1State,
@@ -67,6 +68,31 @@ describe('v1State', () => {
 		expect(v1State({ ...input, paused: true })).toBe('paused')
 		expect(v1State({ ...input, priceAt: 10 })).toBe('stale')
 		expect(v1State({ ...input, priceAt: null })).toBe('unknown')
+	})
+})
+
+describe('managedState', () => {
+	const input = {
+		paused: false,
+		access: 2,
+		priceAt: 50,
+		maxOracleAge: 60,
+		now: 100,
+	}
+
+	it('is live on a listed pair with a fresh oracle price', () => {
+		expect(managedState(input)).toBe('live')
+		expect(managedState({ ...input, access: 3 })).toBe('live')
+	})
+
+	it('reports a paused pool, a closed pair and a stale price', () => {
+		expect(managedState({ ...input, paused: true })).toBe('paused')
+		expect(managedState({ ...input, access: 1 })).toBe('closed')
+		expect(managedState({ ...input, priceAt: 10 })).toBe('stale')
+	})
+
+	it('treats a removed pair as unknown', () => {
+		expect(managedState({ ...input, access: 0, paused: true })).toBe('unknown')
 	})
 })
 
