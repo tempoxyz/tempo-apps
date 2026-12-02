@@ -13,6 +13,7 @@ import type {
 	PropAmmState,
 	PropAmmTotals,
 	PropAmmTrade,
+	PropAmmVersion,
 } from '#lib/propamm'
 import { stateLabels } from '#lib/propamm'
 import {
@@ -135,7 +136,7 @@ export type MarketRow = {
 	/** The venue's own word for a status that isn't plain live. */
 	statusDetail: string | null
 	/** The propAMM pool's contract and version. */
-	pool: { address: Address; version: 'v1' | 'v2' } | null
+	pool: { address: Address; version: PropAmmVersion } | null
 	/** What the row trades on, such as Order book or Uniswap 0.01%. */
 	kind: string
 	link: MarketLink
