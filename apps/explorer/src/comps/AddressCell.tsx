@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { Address } from 'ox'
 import { useAddressHighlight } from '#comps/AddressHighlight'
-import { Midcut } from '#comps/Midcut'
+import { AddressText } from '#comps/Address'
 import { cx } from '#lib/css'
 
 export function AddressCell(props: {
@@ -23,7 +23,7 @@ export function AddressCell(props: {
 				title={title}
 				{...handlers}
 			>
-				<Midcut value={address} prefix="0x" />
+				<AddressText address={address} />
 			</span>
 		)
 
@@ -39,7 +39,7 @@ export function AddressCell(props: {
 			title={title}
 			{...handlers}
 		>
-			<Midcut value={address} prefix="0x" />
+			<AddressText address={address} />
 		</Link>
 	)
 }

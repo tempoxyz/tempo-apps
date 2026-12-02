@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { Address, Hex } from 'ox'
+import { AddressText } from '#comps/Address'
 import { InfoCard } from '#comps/InfoCard'
-import { Midcut } from '#comps/Midcut'
 import { FormattedTimestamp, useTimeFormat } from '#comps/TimeFormat'
 import { cx } from '#lib/css'
 import { useCopy } from '#lib/hooks'
@@ -99,7 +99,7 @@ export function TxTransactionCard(props: TxTransactionCard.Props) {
 							className="text-accent hover:underline press-down w-full font-mono max-w-[50ch]"
 							title={from}
 						>
-							<Midcut value={from} prefix="0x" min={4} align="end" />
+							<AddressText address={from} min={4} align="end" />
 						</Link>
 					),
 				},
@@ -113,7 +113,7 @@ export function TxTransactionCard(props: TxTransactionCard.Props) {
 									className="text-accent hover:underline press-down w-full font-mono max-w-[50ch]"
 									title={to}
 								>
-									<Midcut value={to} prefix="0x" min={4} align="end" />
+									<AddressText address={to} min={4} align="end" />
 								</Link>
 							),
 						}

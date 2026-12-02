@@ -1,6 +1,7 @@
 import { ClientOnly, Link } from '@tanstack/react-router'
 import type { Address, Hex } from 'ox'
 import * as Value from 'ox/Value'
+import { AddressText } from '#comps/Address'
 import { Amount } from '#comps/Amount'
 import { CopyButton } from '#comps/CopyButton'
 import { Midcut } from '#comps/Midcut'
@@ -108,8 +109,9 @@ export function Receipt(props: Receipt.Props): React.JSX.Element {
 								to="/address/$address"
 								params={{ address: sender }}
 								className="font-mono text-accent text-right press-down min-w-0 flex-1 flex justify-end"
+								title={sender}
 							>
-								<Midcut value={sender} prefix="0x" align="end" min={4} />
+								<AddressText address={sender} align="end" min={4} />
 							</Link>
 						</div>
 						<div className="flex justify-between items-center gap-4">

@@ -3,6 +3,7 @@ import type { Address as AddressType } from 'ox'
 import { useAddressHighlight } from '#comps/AddressHighlight'
 import { Midcut } from '#comps/Midcut'
 import { cx } from '#lib/css'
+import { getAddressLabel } from '#lib/domain/address-book.ts'
 
 export function Address(props: Address.Props) {
 	const {
@@ -10,11 +11,12 @@ export function Address(props: Address.Props) {
 		align,
 		chars = 3,
 		className,
-		label,
+		label: label_,
 		search,
 		self,
 		title,
 	} = props
+	const label = label_ ?? getAddressLabel(address)
 	const { isHighlighted, handlers } = useAddressHighlight(address)
 	return (
 		<>
@@ -43,13 +45,32 @@ export function Address(props: Address.Props) {
 	)
 }
 
+/**
+ * An address as text: its address book name when it has one, otherwise the
+ * shortened hex.
+ */
+export function AddressText(props: AddressText.Props): React.JSX.Element {
+	const { address, align, min } = props
+	const label = getAddressLabel(address)
+	if (label) return <span className="font-sans truncate">{label}</span>
+	return <Midcut value={address} prefix="0x" align={align} min={min} />
+}
+
+export declare namespace AddressText {
+	type Props = {
+		address: AddressType.Address
+		align?: Midcut.Props['align']
+		min?: number | undefined
+	}
+}
+
 export namespace Address {
 	export interface Props {
 		address: AddressType.Address
 		align?: Midcut.Props['align']
 		chars?: number
 		className?: string
-		/** A known name shown instead of the address, such as a system contract's. */
+		/** A name shown instead of the address. Defaults to its address book name. */
 		label?: string | undefined
 		search?: Record<string, unknown>
 		self?: boolean

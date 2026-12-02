@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { Address } from 'ox'
 import * as AddressUtil from 'ox/Address'
 import type * as React from 'react'
-import { Midcut } from '#comps/Midcut'
+import { AddressText } from '#comps/Address'
 
 const TEMPO_API_FEE_PAYER = AddressUtil.from(
 	'0x58aa7ce42e1d13b2919e2ac7e006c4fbc171442c',
@@ -19,7 +19,7 @@ export function FeePayer(props: FeePayer.Props): React.JSX.Element {
 				className="copy-14 text-accent hover:underline press-down w-full font-mono max-w-[50ch]"
 				title={address}
 			>
-				<Midcut value={address} prefix="0x" min={4} align="end" />
+				<AddressText address={address} min={4} align="end" />
 			</Link>
 		)
 	}
