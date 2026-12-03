@@ -25,7 +25,7 @@ vi.mock('#wagmi.config.ts', () => ({
 import { fetchAccountTransfers } from '#lib/server/token'
 
 const account = '0x286ad6cfc7279c8a6d86d15dcefcb77a65aa7e92'
-const spoofedToken = '0x0000000000000000000000000000000000abcdef'
+const unlistedToken = '0x0000000000000000000000000000000000abcdef'
 
 describe('account transfer currency metadata', () => {
 	beforeEach(() => {
@@ -45,7 +45,7 @@ describe('account transfer currency metadata', () => {
 						blockNumber: 100,
 						timestamp: '2026-01-01T00:00:00Z',
 						sourceToken: {
-							address: spoofedToken,
+							address: unlistedToken,
 							symbol: 'FAKE',
 							decimals: 6,
 							currency: 'USD',
@@ -64,10 +64,10 @@ describe('account transfer currency metadata', () => {
 		// The server function returns whatever currency metadata the API provides.
 		// The UI layer (address/$address.tsx) gates this through isTokenListed
 		// before passing it to TransferAmountCell, so unlisted tokens never
-		// display fiat formatting — this is the defence against spoofed metadata.
+		// display fiat formatting for unlisted tokens.
 		expect(result.transfers).toHaveLength(1)
 		expect(result.transfers[0].token).toEqual({
-			address: spoofedToken,
+			address: unlistedToken,
 			symbol: 'FAKE',
 			decimals: 6,
 			currency: 'USD',
