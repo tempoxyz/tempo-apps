@@ -111,4 +111,35 @@ describe('checkRateLimit', () => {
 			await checkRateLimit(request('203.0.113.7'), { ip: throwing }),
 		).toBeUndefined()
 	})
+
+	it('still denies when another limiter rejects', async () => {
+		const throwing = {
+			limit: async (): Promise<{ success: boolean }> => {
+				throw new Error('unavailable')
+			},
+		}
+		const responses = await Promise.all([
+			checkRateLimit(request('203.0.113.7'), { global: deny, ip: throwing }),
+			checkRateLimit(request('203.0.113.7'), { ip: deny, global: throwing }),
+			checkRateLimit(request('203.0.113.7', 64512), {
+				asn: deny,
+				global: deny,
+				ip: throwing,
+			}),
+		])
+		expect(responses.every((r) => r?.status === 429)).toBe(true)
+	})
+
+	it('still denies when another limiter throws synchronously', async () => {
+		const throwingSync = {
+			limit: (): Promise<{ success: boolean }> => {
+				throw new Error('unavailable (sync)')
+			},
+		}
+		const response = await checkRateLimit(request('203.0.113.7'), {
+			global: deny,
+			ip: throwingSync,
+		})
+		expect(response?.status).toBe(429)
+	})
 })
