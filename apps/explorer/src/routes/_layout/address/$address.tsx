@@ -2427,7 +2427,14 @@ function SectionsWrapper(props: {
 														}
 														decimals={transfer.token.decimals}
 														symbol={transfer.token.symbol}
-														currency={transfer.token.currency}
+														currency={
+															isHoldingTokenListed(
+																TEMPO_CHAIN_ID,
+																transfer.token.address,
+															)
+																? transfer.token.currency
+																: undefined
+														}
 													/>,
 												],
 												link: {
@@ -2512,7 +2519,11 @@ function SectionsWrapper(props: {
 											}
 											decimals={tokenMetadata?.decimals}
 											symbol={tokenMetadata?.symbol}
-											currency={tokenMetadata?.currency}
+											currency={
+												isHoldingTokenListed(TEMPO_CHAIN_ID, address)
+													? tokenMetadata?.currency
+													: undefined
+											}
 										/>,
 									],
 									link: {
