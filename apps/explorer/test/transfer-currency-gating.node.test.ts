@@ -64,7 +64,7 @@ describe('account transfer currency metadata', () => {
 		// The server function returns whatever currency metadata the API provides.
 		// The UI layer (address/$address.tsx) gates this through isTokenListed
 		// before passing it to TransferAmountCell, so unlisted tokens never
-		// display fiat formatting for unlisted tokens.
+		// display fiat formatting.
 		expect(result.transfers).toHaveLength(1)
 		expect(result.transfers[0].token).toEqual({
 			address: unlistedToken,
