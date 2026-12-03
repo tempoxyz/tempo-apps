@@ -16,22 +16,33 @@ export async function checkRateLimit(
 	request: Request,
 	limiters: RateLimiters,
 ): Promise<Response | undefined> {
-	try {
-		const checks: Array<Promise<{ success: boolean }>> = []
-		if (limiters.ip) checks.push(limiters.ip.limit({ key: clientKey(request) }))
-		const asn = request.cf?.asn
-		if (limiters.asn && asn !== undefined)
-			checks.push(limiters.asn.limit({ key: `asn:${asn}` }))
-		if (limiters.global) checks.push(limiters.global.limit({ key: 'global' }))
+	const checks: Array<Promise<{ success: boolean }>> = []
+	const tryLimit = (limiter: RateLimiter, key: string) => {
+		try {
+			checks.push(limiter.limit({ key }))
+		} catch (error) {
+			console.error('Rate limit check failed:', error)
+		}
+	}
 
-		const results = await Promise.all(checks)
-		if (results.some((result) => !result.success))
+	if (limiters.ip) tryLimit(limiters.ip, clientKey(request))
+	const asn = request.cf?.asn
+	if (limiters.asn && asn !== undefined) tryLimit(limiters.asn, `asn:${asn}`)
+	if (limiters.global) tryLimit(limiters.global, 'global')
+
+	if (checks.length === 0) return undefined
+
+	const results = await Promise.allSettled(checks)
+	for (const result of results) {
+		if (result.status === 'rejected') {
+			console.error('Rate limit check failed:', result.reason)
+			continue
+		}
+		if (!result.value.success)
 			return new Response('Rate limit exceeded', {
 				status: 429,
 				headers: { 'retry-after': '10' },
 			})
-	} catch (error) {
-		console.error('Rate limit check failed:', error)
 	}
 	return undefined
 }
