@@ -79,12 +79,11 @@ export const Route = createFileRoute('/api/tip20-roles')({
 			GET: async ({ request }) => {
 				try {
 					const url = new URL(request.url)
-					const { address, chainId: chainIdParam } =
-						Tip20RolesQuerySchema.parse(Object.fromEntries(url.searchParams))
+					const { address } = Tip20RolesQuerySchema.parse(
+						Object.fromEntries(url.searchParams),
+					)
 					const config = getWagmiConfig()
-					const chainId = chainIdParam
-						? Number(chainIdParam)
-						: getChainId(config)
+					const chainId = getChainId(config)
 
 					// Fetch TIP-20 config via server-side RPC (authenticated)
 					const contractResults = await readContracts(config, {
