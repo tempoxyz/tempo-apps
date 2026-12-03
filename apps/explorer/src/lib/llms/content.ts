@@ -347,7 +347,7 @@ export const docs = {
 		description: 'Role holders and configuration of a TIP-20 token.',
 		params: {
 			address: 'Token address.',
-			chainId: 'Chain ID. Defaults to the explorer’s chain.',
+			chainId: 'Ignored. Always uses the deployment chain.',
 		},
 	}),
 	'/api/verified-tokens': {

@@ -197,6 +197,26 @@ describe('TIP-20 roles API', () => {
 		}
 	})
 
+	it('ignores a caller-supplied chainId and uses the deployment chain', async () => {
+		mocks.setQueryResult([])
+
+		const otherChainRequest = new Request(
+			`https://explore.tempo.xyz/api/tip20-roles?address=${TOKEN_ADDRESS}&chainId=42431`,
+		)
+		const response = await handler({ request: otherChainRequest })
+
+		expect(response.status).toBe(200)
+		// The query builder must receive the deployment chain (4217), not the caller's 42431.
+		expect(mocks.queryCalls).toContainEqual([
+			'tempoQueryBuilder',
+			4217,
+			{ engine: 'clickhouse' },
+		])
+		expect(mocks.queryCalls).not.toContainEqual(
+			expect.arrayContaining(['tempoQueryBuilder', 42431]),
+		)
+	})
+
 	it('preserves policy zero as a valid policy ID', async () => {
 		mocks.readContracts.mockResolvedValue([
 			{ result: 0n },
