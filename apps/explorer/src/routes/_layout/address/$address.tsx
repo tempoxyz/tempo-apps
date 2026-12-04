@@ -17,7 +17,9 @@ import { formatUnits } from 'viem'
 import type { Config } from 'wagmi'
 import { Actions, Hooks } from 'wagmi/tempo'
 import * as z from 'zod/mini'
+import { Alert } from '@tempoxyz/ds'
 import { accountFilterSearchSchema } from '#lib/domain/account-filter'
+import { getRetiredToken } from '#lib/domain/retired-tokens'
 import { Amount } from '#comps/Amount'
 import { AccountCard } from '#comps/AccountCard'
 import { WalletActions } from '#comps/WalletActions'
@@ -867,6 +869,7 @@ function AccountCardWithTimestamps(props: {
 			: undefined
 
 	const virtualAddressParts = getVirtualAddressParts(address)
+	const retired = getRetiredToken(TEMPO_CHAIN_ID, address)
 	const { isTokenListed } = useTokenListMembership()
 	const totalValue = React.useMemo(
 		() =>
@@ -910,10 +913,28 @@ function AccountCardWithTimestamps(props: {
 				tokenSymbol={tokenMetadata?.symbol}
 				virtualAddressParts={virtualAddressParts}
 			/>
+			{retired && (
+				<Alert intent="warning">
+					<Alert.Icon />
+					<Alert.Content>
+						<Alert.Title>Retired token</Alert.Title>
+						Replaced 1:1 by{' '}
+						<Link
+							to="/address/$address"
+							params={{ address: retired.replacement }}
+							className="text-accent hover:underline"
+						>
+							{retired.replacementSymbol}
+						</Link>
+						. Use {retired.replacementSymbol} instead.
+					</Alert.Content>
+				</Alert>
+			)}
 			{!isTip20 && <ValidatorCard address={address} />}
 			{/* Wallets need a symbol to add a token, and only TIP-20s can pay
-			fees, so a symbol-less ERC-20 has no wallet action to offer. */}
-			{isToken && (isTip20 || Boolean(tokenMetadata?.symbol)) && (
+			fees, so a symbol-less ERC-20 has no wallet action to offer. A retired
+			token gets none either. */}
+			{isToken && !retired && (isTip20 || Boolean(tokenMetadata?.symbol)) && (
 				<ClientOnly fallback={null}>
 					<WalletActions
 						address={address}
