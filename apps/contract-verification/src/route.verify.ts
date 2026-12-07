@@ -14,6 +14,7 @@ import {
 	filterSourcesByCompilerMetadata,
 	getCompilerMetadataSourcePaths,
 	getCreationTransactionMetadata,
+	normalizeSourcePath,
 	type CreationTransactionClient,
 } from '#lib/utilities.ts'
 import {
@@ -1125,19 +1126,32 @@ async function runVerificationJob(
 			return
 		}
 
-		// Get compiled bytecode for the target contract
-		let compiledContract =
-			compileOutput.contracts?.[contractPath]?.[contractName]
+		// Get compiled bytecode for the target contract. When the compiler keys its output by a
+		// longer path, fall back to the one output path that ends in "/<contractPath>" and holds
+		// the contract, and record that path as the contract's.
+		// Only own keys count, so a name such as "toString" never resolves to a prototype member.
+		const outputContracts = compileOutput.contracts ?? {}
+		const getCompiledContract = (outputPath: string) => {
+			const contracts = Object.hasOwn(outputContracts, outputPath)
+				? outputContracts[outputPath]
+				: undefined
+			return contracts && Object.hasOwn(contracts, contractName)
+				? contracts[contractName]
+				: undefined
+		}
+		let compiledPath = contractPath
+		let compiledContract = getCompiledContract(contractPath)
 
-		if (!compiledContract && compileOutput.contracts) {
-			for (const outputPath of Object.keys(compileOutput.contracts)) {
-				if (
-					outputPath.endsWith(contractPath) ||
-					outputPath.endsWith(`/${contractPath}`)
-				) {
-					compiledContract = compileOutput.contracts[outputPath]?.[contractName]
-					if (compiledContract) break
-				}
+		if (!compiledContract && contractPath) {
+			const candidates = Object.keys(outputContracts).filter(
+				(outputPath) =>
+					outputPath.endsWith(`/${contractPath}`) &&
+					getCompiledContract(outputPath),
+			)
+			const [candidate] = candidates
+			if (candidates.length === 1 && candidate) {
+				compiledPath = candidate
+				compiledContract = getCompiledContract(candidate)
 			}
 		}
 
@@ -1490,7 +1504,8 @@ async function runVerificationJob(
 				version: compilerVersion,
 				language: stdJsonInput.language,
 				name: contractName,
-				fullyQualifiedName: contractIdentifier,
+				// Normalized like the stored source paths, so the name always points at one of them.
+				fullyQualifiedName: `${normalizeSourcePath(compiledPath)}:${contractName}`,
 				compilerSettings: JSON.stringify(stdJsonInput.settings),
 				compilationArtifacts: JSON.stringify(compilationArtifacts),
 				creationCodeHash: creationCodeHashSha256,
