@@ -171,3 +171,38 @@ describe('ReceiptPdf.render', () => {
 		expect(fake.browser.close).toHaveBeenCalledOnce()
 	})
 })
+
+describe('ReceiptPdf.rateLimited', () => {
+	const hash =
+		'0x0ead6bb918ebbef38b0954b87adb4ef647f735f8f865bfb28da2cccfe840aaa8' as const
+
+	it('shows browsers a page that explains the limit and links back to the receipt', async () => {
+		const response = ReceiptPdf.rateLimited({
+			accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+			hash,
+		})
+		expect(response.status).toBe(429)
+		expect(response.headers.get('content-type')).toBe(
+			'text/html; charset=utf-8',
+		)
+		expect(response.headers.get('retry-after')).toBe('60')
+		expect(response.headers.get('cache-control')).toBe('no-store')
+		const html = await response.text()
+		expect(html).toContain(ReceiptPdf.rateLimitMessage)
+		expect(html).toContain(`<a href="/receipt/${hash}">Back to the receipt</a>`)
+	})
+
+	it.each([
+		'*/*',
+		'application/pdf',
+		'',
+	])('gives other clients (Accept: %j) the message as plain text', async (accept) => {
+		const response = ReceiptPdf.rateLimited({ accept, hash })
+		expect(response.status).toBe(429)
+		expect(response.headers.get('content-type')).toBe(
+			'text/plain; charset=utf-8',
+		)
+		expect(response.headers.get('retry-after')).toBe('60')
+		expect(await response.text()).toBe(`${ReceiptPdf.rateLimitMessage}\n`)
+	})
+})

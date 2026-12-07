@@ -72,3 +72,69 @@ export async function render(options: RenderOptions): Promise<Uint8Array> {
 function isFrameNavigation(page: Page, request: HTTPRequest): boolean {
 	return request.isNavigationRequest() && request.frame() !== page.mainFrame()
 }
+
+/** Seconds until a limited client may export again: the limiter's period. */
+export const rateLimitRetryAfterSeconds = 60
+
+export const rateLimitMessage =
+	'You can download one receipt PDF per minute. Please wait a minute, then try again.'
+
+export type RateLimitedOptions = {
+	/** The request's Accept header, lowercased. */
+	accept: string
+	/** The receipt's transaction hash, already validated as 32 bytes of hex. */
+	hash: `0x${string}`
+}
+
+/**
+ * The response for a client over the receipt PDF limit
+ * (`RECEIPT_PDF_RATE_LIMITER`: one export per IP per minute). Browsers get a
+ * short page that explains the limit and links back to the receipt. Other
+ * clients get the same message as plain text.
+ */
+export function rateLimited(options: RateLimitedOptions): Response {
+	const { accept, hash } = options
+	const headers = {
+		'Cache-Control': 'no-store',
+		'Retry-After': String(rateLimitRetryAfterSeconds),
+	}
+	if (!accept.includes('text/html'))
+		return new Response(`${rateLimitMessage}\n`, {
+			status: 429,
+			headers: { ...headers, 'Content-Type': 'text/plain; charset=utf-8' },
+		})
+	return new Response(rateLimitedPage(hash), {
+		status: 429,
+		headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' },
+	})
+}
+
+function rateLimitedPage(hash: `0x${string}`): string {
+	return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Please wait a minute · Tempo Explorer</title>
+<style>
+:root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
+main { max-width: 420px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 12px; }
+p { margin: 0 0 12px; line-height: 1.5; }
+.muted { opacity: 0.7; }
+a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+<h1>Please wait a minute</h1>
+<p>${rateLimitMessage}</p>
+<p class="muted">You can still view the receipt, or export it as text or JSON.</p>
+<p><a href="/receipt/${hash}">Back to the receipt</a></p>
+</main>
+</body>
+</html>
+`
+}
