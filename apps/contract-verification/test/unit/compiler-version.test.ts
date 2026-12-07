@@ -4,6 +4,7 @@ import {
 	parseSolarVersion,
 	findDownloadableSolarBuild,
 	findPinnedSolarBuild,
+	findVyperDownload,
 } from '../../container/compiler.ts'
 
 describe('cleanSolcVersion', () => {
@@ -151,5 +152,46 @@ describe('findDownloadableSolarBuild', () => {
 		expect(
 			findDownloadableSolarBuild('0.8.38+commit.e7a91fc7.solar.0.3.1'),
 		).toBeNull()
+	})
+})
+
+describe('findVyperDownload', () => {
+	it('finds a release by version, with or without prefix and commit', () => {
+		const expected = {
+			version: '0.3.10',
+			asset: 'vyper.0.3.10+commit.91361694.linux',
+			sha256:
+				'df50fe2d8f5c305abbefb589bcea14019dd3f1012ed1baa717035167a6ddc1c5',
+		}
+		expect(findVyperDownload('0.3.10')).toEqual(expected)
+		expect(findVyperDownload('v0.3.10')).toEqual(expected)
+		expect(findVyperDownload('0.3.10+commit.91361694')).toEqual(expected)
+		expect(findVyperDownload('0.3.10+commit.9136')).toEqual(expected)
+	})
+
+	it('returns null for a version without a pinned release', () => {
+		expect(findVyperDownload('0.3.5')).toBeNull()
+		expect(findVyperDownload('9.9.9')).toBeNull()
+	})
+
+	it('returns null when the commit does not match the release', () => {
+		expect(findVyperDownload('0.3.10+commit.deadbeef')).toBeNull()
+	})
+
+	it('returns null for malformed versions', () => {
+		expect(findVyperDownload('0.3.10/../../x')).toBeNull()
+		expect(findVyperDownload('latest')).toBeNull()
+	})
+
+	it('accepts a release whose asset carries no commit', () => {
+		expect(findVyperDownload('0.3.1')?.asset).toBe('vyper.0.3.1.linux')
+	})
+
+	it('pins every release to a Linux asset and a SHA-256', () => {
+		for (const version of ['0.2.0', '0.3.9', '0.4.3']) {
+			const download = findVyperDownload(version)
+			expect(download?.asset).toMatch(/^vyper\.\d+\.\d+\.\d+.*\.linux$/)
+			expect(download?.sha256).toMatch(/^[0-9a-f]{64}$/)
+		}
 	})
 })
