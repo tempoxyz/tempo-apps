@@ -43,6 +43,7 @@ import {
 } from '#lib/og'
 import { getFeeTokenForChain } from '#lib/fee-token'
 import { withImmutableDataCache } from '#lib/server/immutable-data-cache'
+import { checkRateLimit } from '#lib/server/rate-limit'
 import * as ReceiptPdf from '#lib/server/receipt-pdf'
 import { fetchTransactionActivities } from '#lib/server/transaction-activities'
 import { getTempoChain, getWagmiConfig } from '#wagmi.config.ts'
@@ -332,6 +333,13 @@ export const Route = createFileRoute('/_layout/receipt/$hash')({
 				if (type === 'application/pdf') {
 					const data = await fetchReceiptDataForExport({ hash, rpcUrl })
 					if (!data) return receiptExportNotFound(type)
+
+					// Each PDF runs a browser, so allow one export per IP per minute.
+					// Only receipts that exist count toward the limit.
+					const limited = await checkRateLimit(request, {
+						ip: env.RECEIPT_PDF_RATE_LIMITER,
+					})
+					if (limited) return ReceiptPdf.rateLimited({ accept, hash })
 
 					const forwardedHeaders = Object.fromEntries(
 						['authorization', 'cookie', 'accept-language'].flatMap((name) => {

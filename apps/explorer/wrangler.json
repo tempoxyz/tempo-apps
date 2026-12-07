@@ -31,6 +31,11 @@
 			"name": "GLOBAL_RATE_LIMITER",
 			"namespace_id": "1004",
 			"simple": { "limit": 10000, "period": 10 }
+		},
+		{
+			"name": "RECEIPT_PDF_RATE_LIMITER",
+			"namespace_id": "1006",
+			"simple": { "limit": 1, "period": 60 }
 		}
 	],
 	"env": {
@@ -93,6 +98,11 @@
 					"name": "GLOBAL_RATE_LIMITER",
 					"namespace_id": "5114",
 					"simple": { "limit": 10000, "period": 10 }
+				},
+				{
+					"name": "RECEIPT_PDF_RATE_LIMITER",
+					"namespace_id": "5115",
+					"simple": { "limit": 1, "period": 60 }
 				}
 			],
 			"observability": {
@@ -150,6 +160,11 @@
 					"name": "GLOBAL_RATE_LIMITER",
 					"namespace_id": "5124",
 					"simple": { "limit": 10000, "period": 10 }
+				},
+				{
+					"name": "RECEIPT_PDF_RATE_LIMITER",
+					"namespace_id": "5125",
+					"simple": { "limit": 1, "period": 60 }
 				}
 			],
 			"observability": {
@@ -203,6 +218,11 @@
 					"name": "GLOBAL_RATE_LIMITER",
 					"namespace_id": "5134",
 					"simple": { "limit": 10000, "period": 10 }
+				},
+				{
+					"name": "RECEIPT_PDF_RATE_LIMITER",
+					"namespace_id": "5135",
+					"simple": { "limit": 1, "period": 60 }
 				}
 			],
 			"observability": {
@@ -269,6 +289,11 @@
 					"name": "GLOBAL_RATE_LIMITER",
 					"namespace_id": "5104",
 					"simple": { "limit": 10000, "period": 10 }
+				},
+				{
+					"name": "RECEIPT_PDF_RATE_LIMITER",
+					"namespace_id": "5105",
+					"simple": { "limit": 1, "period": 60 }
 				}
 			],
 			"observability": {
