@@ -947,10 +947,14 @@ export function matchBytecode(
 
 	// Strip the onchain auxdata only when the compiler output carries auxdata of its own and
 	// executable code remains, so trailing bytes that merely decode as CBOR are never ignored.
+	// Deployed code must also carry auxdata of the compiled length: the metadata hash may differ,
+	// but a longer or shorter tail is code the recompilation does not account for.
 	const canIgnoreAuxdata =
 		recompiledSplit.auxdata !== null &&
 		onchainSplit.auxdata !== null &&
-		recompiledSplit.executionBytecode.replace(/^0x/i, '') !== ''
+		recompiledSplit.executionBytecode.replace(/^0x/i, '') !== '' &&
+		(isCreation ||
+			onchainSplit.auxdata.length === recompiledSplit.auxdata.length)
 
 	const executionMatch =
 		canIgnoreAuxdata &&
