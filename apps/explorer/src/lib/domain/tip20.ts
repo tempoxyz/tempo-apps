@@ -12,8 +12,10 @@ const abi = Object.values(Abis).flat()
 
 const tip20Prefix = '0x20c000000'
 export type Tip20Address = `${typeof tip20Prefix}${string}`
+/** A TIP-20 address: the 12-byte `0x20c0…00` prefix followed by an 8-byte id. */
+const tip20AddressPattern = /^0x20c00{20}[0-9a-f]{16}$/i
 export function isTip20Address(address: string): address is Tip20Address {
-	return address.toLowerCase().startsWith(tip20Prefix)
+	return tip20AddressPattern.test(address)
 }
 
 export type Metadata = Actions.token.getMetadata.ReturnValue

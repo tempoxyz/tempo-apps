@@ -86,3 +86,31 @@ describe('private card spend from a Zone', () => {
 		expect(withdrawal && getEventName(withdrawal)).toBe('WithdrawalProcessed')
 	})
 })
+
+describe('a receipt with many card spends', () => {
+	const copies = 300
+	const manyLogs = Array.from({ length: copies }, (_, copy) =>
+		cardPrivateSpendLogs.map((log) =>
+			mockLog(
+				{
+					address: log.address,
+					topics: [...log.topics] as never,
+					data: log.data,
+					logIndex: copy * cardPrivateSpendLogs.length + log.logIndex,
+				},
+				cardPrivateSpendHash,
+			),
+		),
+	).flat()
+
+	it('stays linear in the number of card spends', () => {
+		const events = parseKnownEvents(
+			mockReceipt(manyLogs, cardPrivateSpendFrom, cardPrivateSpendHash),
+		)
+		const types = new Set(events.map((event) => event.type))
+		expect(types.has('card private spend')).toBe(true)
+		expect(events.some((event) => event.parts[0]?.value === 'Transfer')).toBe(
+			false,
+		)
+	})
+})
