@@ -203,6 +203,59 @@ describe('runVerificationJob – suffix-path contract lookup fallback', () => {
 	})
 })
 
+describe('runVerificationJob – resolved contract path', () => {
+	const originalEntry =
+		counterFixture.solcOutput.contracts['Counter.sol']?.Counter
+	if (!originalEntry) throw new Error('fixture contract entry missing')
+
+	async function runWithOutputPaths(
+		outputPaths: string[],
+		contractIdentifier: string = JOB_DEFAULTS.contractIdentifier,
+	) {
+		const jobId = globalThis.crypto.randomUUID()
+		await insertJobRow(jobId)
+		const output = {
+			...counterFixture.solcOutput,
+			contracts: Object.fromEntries(
+				outputPaths.map((path) => [path, { Counter: originalEntry }]),
+			),
+		}
+		await runVerificationJob(
+			env,
+			{ ...JOB_DEFAULTS, jobId, contractIdentifier },
+			{ ...makeClientStub(), ...makeContainerStub(output) },
+		)
+		return getJobRow(jobId)
+	}
+
+	it('stores the output path the contract was found under', async () => {
+		const job = await runWithOutputPaths(['project/Counter.sol'])
+		expect(job?.errorCode).toBeNull()
+
+		const db = drizzle(env.CONTRACTS_DB)
+		const [compilation] = await db.select().from(DB.compiledContractsTable)
+		expect(compilation?.fullyQualifiedName).toBe('project/Counter.sol:Counter')
+	})
+
+	it('does not match an output path that only ends with the same characters', async () => {
+		const job = await runWithOutputPaths(['MyCounter.sol'])
+		expect(job?.errorCode).toBe('contract_not_found_in_output')
+	})
+
+	it('does not match any output path for an empty contract path', async () => {
+		const job = await runWithOutputPaths(['project/Counter.sol'], ':Counter')
+		expect(job?.errorCode).toBe('contract_not_found_in_output')
+	})
+
+	it('does not pick between several output paths ending with the contract path', async () => {
+		const job = await runWithOutputPaths(['a/Counter.sol', 'b/Counter.sol'])
+		expect(job?.errorCode).toBe('contract_not_found_in_output')
+
+		const db = drizzle(env.CONTRACTS_DB)
+		expect(await db.select().from(DB.compiledContractsTable)).toHaveLength(0)
+	})
+})
+
 // ---------------------------------------------------------------------------
 // 2. Signature persistence for mixed ABI items (function/event/error)
 // ---------------------------------------------------------------------------

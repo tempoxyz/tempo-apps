@@ -1124,19 +1124,23 @@ async function runVerificationJob(
 			return
 		}
 
-		// Get compiled bytecode for the target contract
+		// Get compiled bytecode for the target contract. When the compiler keys its output by a
+		// longer path, fall back to the one output path that ends in "/<contractPath>" and holds
+		// the contract, and record that path as the contract's.
+		let compiledPath = contractPath
 		let compiledContract =
 			compileOutput.contracts?.[contractPath]?.[contractName]
 
-		if (!compiledContract && compileOutput.contracts) {
-			for (const outputPath of Object.keys(compileOutput.contracts)) {
-				if (
-					outputPath.endsWith(contractPath) ||
-					outputPath.endsWith(`/${contractPath}`)
-				) {
-					compiledContract = compileOutput.contracts[outputPath]?.[contractName]
-					if (compiledContract) break
-				}
+		if (!compiledContract && compileOutput.contracts && contractPath) {
+			const candidates = Object.keys(compileOutput.contracts).filter(
+				(outputPath) =>
+					outputPath.endsWith(`/${contractPath}`) &&
+					compileOutput.contracts?.[outputPath]?.[contractName],
+			)
+			const [candidate] = candidates
+			if (candidates.length === 1 && candidate) {
+				compiledPath = candidate
+				compiledContract = compileOutput.contracts[candidate]?.[contractName]
 			}
 		}
 
@@ -1469,7 +1473,7 @@ async function runVerificationJob(
 				version: compilerVersion,
 				language: stdJsonInput.language,
 				name: contractName,
-				fullyQualifiedName: contractIdentifier,
+				fullyQualifiedName: `${compiledPath}:${contractName}`,
 				compilerSettings: JSON.stringify(stdJsonInput.settings),
 				compilationArtifacts: JSON.stringify(compilationArtifacts),
 				creationCodeHash: creationCodeHashSha256,
