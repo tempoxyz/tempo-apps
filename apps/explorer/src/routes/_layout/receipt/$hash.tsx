@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers'
+import { env, waitUntil } from 'cloudflare:workers'
 import puppeteer from '@cloudflare/puppeteer'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import {
@@ -345,11 +345,18 @@ export const Route = createFileRoute('/_layout/receipt/$hash')({
 					htmlUrl.pathname = htmlUrl.pathname.replace(/\.pdf$/, '')
 					htmlUrl.searchParams.set('plain', '')
 
-					const pdf = await ReceiptPdf.render({
+					const rendering = ReceiptPdf.render({
 						browser: await puppeteer.launch(env.BROWSER),
 						headers: forwardedHeaders,
 						url: htmlUrl.toString(),
+						// The Total row and fiat fee appear only once the page has
+						// fetched the token list.
+						waitForResponses: ['/api/verified-tokens'],
 					})
+					// A client that hangs up cancels this request. Keep the render
+					// running so it still closes its browser.
+					waitUntil(rendering.catch(() => {}))
+					const pdf = await rendering
 
 					return new Response(Buffer.from(pdf), {
 						headers: {

@@ -13,6 +13,12 @@ export type RenderOptions = {
 	headers?: Record<string, string> | undefined
 	/** The receipt page to print. */
 	url: string
+	/**
+	 * Paths of requests the page makes after loading whose responses change
+	 * what it shows. `render` waits for each before printing, up to
+	 * `navigationTimeoutMs + settleTimeoutMs`, then prints anyway.
+	 */
+	waitForResponses?: ReadonlyArray<string> | undefined
 }
 
 /**
@@ -26,7 +32,7 @@ export type RenderOptions = {
  * open until Browser Rendering closed it for idling.
  */
 export async function render(options: RenderOptions): Promise<Uint8Array> {
-	const { browser, headers, url } = options
+	const { browser, headers, url, waitForResponses = [] } = options
 	try {
 		const page = await browser.newPage()
 		if (headers && Object.keys(headers).length > 0)
@@ -40,7 +46,18 @@ export async function render(options: RenderOptions): Promise<Uint8Array> {
 			resolution.catch(() => {})
 		})
 
+		// Listen before navigating, so a response that arrives early isn't missed.
+		const responses = waitForResponses.map((pathname) =>
+			page
+				.waitForResponse(
+					(response) => new URL(response.url()).pathname === pathname,
+					{ timeout: navigationTimeoutMs + settleTimeoutMs },
+				)
+				.catch(() => undefined),
+		)
+
 		await page.goto(url, { waitUntil: 'load', timeout: navigationTimeoutMs })
+		await Promise.all(responses)
 		await page
 			.waitForNetworkIdle({ idleTime: 500, timeout: settleTimeoutMs })
 			.catch(() => {})

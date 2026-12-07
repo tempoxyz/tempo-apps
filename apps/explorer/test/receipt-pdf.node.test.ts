@@ -23,6 +23,12 @@ function fakeBrowser(
 		setExtraHTTPHeaders: vi.fn(async () => undefined),
 		setRequestInterception: vi.fn(async () => undefined),
 		waitForNetworkIdle: vi.fn(options.idle ?? (async () => undefined)),
+		waitForResponse: vi.fn(
+			(
+				_predicate: (response: { url(): string }) => boolean,
+				_options: unknown,
+			) => (options.response ?? (async () => ({})))(),
+		),
 	}
 	const browser = {
 		close: vi.fn(async () => undefined),
@@ -116,5 +122,52 @@ describe('ReceiptPdf.render', () => {
 		const without = fakeBrowser()
 		await ReceiptPdf.render({ browser: without.asBrowser, headers: {}, url })
 		expect(without.page.setExtraHTTPHeaders).not.toHaveBeenCalled()
+	})
+
+	it('waits for the listed responses, matched by path, before printing', async () => {
+		let arrive = () => {}
+		const fake = fakeBrowser({
+			response: () => new Promise<void>((resolve) => (arrive = resolve)),
+		})
+		const rendering = ReceiptPdf.render({
+			browser: fake.asBrowser,
+			url,
+			waitForResponses: ['/api/verified-tokens'],
+		})
+		await vi.waitFor(() => expect(fake.page.goto).toHaveBeenCalled())
+		expect(fake.page.waitForResponse).toHaveBeenCalledOnce()
+		expect(fake.page.pdf).not.toHaveBeenCalled()
+
+		const [predicate, options] = fake.page.waitForResponse.mock.calls[0] ?? []
+		const response = (href: string) => ({ url: () => href })
+		expect(
+			predicate?.(response('https://explore.tempo.xyz/api/verified-tokens')),
+		).toBe(true)
+		expect(
+			predicate?.(response('https://explore.tempo.xyz/api/verified-tokens-v2')),
+		).toBe(false)
+		expect(options).toEqual({
+			timeout: ReceiptPdf.navigationTimeoutMs + ReceiptPdf.settleTimeoutMs,
+		})
+
+		arrive()
+		await rendering
+		expect(fake.page.pdf).toHaveBeenCalledOnce()
+		expect(fake.browser.close).toHaveBeenCalledOnce()
+	})
+
+	it('prints anyway when a listed response never arrives', async () => {
+		const fake = fakeBrowser({
+			response: async () => {
+				throw new Error('Timed out after waiting 20000ms')
+			},
+		})
+		await ReceiptPdf.render({
+			browser: fake.asBrowser,
+			url,
+			waitForResponses: ['/api/verified-tokens'],
+		})
+		expect(fake.page.pdf).toHaveBeenCalledOnce()
+		expect(fake.browser.close).toHaveBeenCalledOnce()
 	})
 })
