@@ -31,10 +31,24 @@ interface ChunkedArchive {
 	chunk_files?: string[]
 }
 
-type ComponentManifest = SingleArchive | ChunkedArchive
+// A component published as a set of independent archives, such as one archive
+// per RocksDB SST file. Each file is a bucket-relative key in shared layout.
+interface ArchiveSet {
+	archives: { file: string; size: number }[]
+}
+
+type ComponentManifest = SingleArchive | ChunkedArchive | ArchiveSet
 
 function isSingleArchive(c: ComponentManifest): c is SingleArchive {
 	return 'file' in c
+}
+
+function isArchiveSet(c: ComponentManifest): c is ArchiveSet {
+	return 'archives' in c && Array.isArray(c.archives)
+}
+
+function archiveSetSize(c: ArchiveSet): number {
+	return c.archives.reduce((total, archive) => total + archive.size, 0)
 }
 
 interface SnapshotManifest {
@@ -136,6 +150,8 @@ type Distance =
 function sizeForDistance(comp: ComponentManifest, dist: Distance): number {
 	if (dist.type === 'none') return 0
 	if (isSingleArchive(comp)) return dist.type === 'all' ? comp.size : 0
+	// An archive set isn't split by block range, so any distance needs all of it.
+	if (isArchiveSet(comp)) return archiveSetSize(comp)
 	const totalSize = comp.chunk_sizes.reduce((a, b) => a + b, 0)
 	if (dist.type === 'all') return totalSize
 	const neededChunks = Math.ceil(dist.blocks / comp.blocks_per_file)
@@ -194,6 +210,7 @@ function getPresetDistances(
 
 function getComponentSize(comp: ComponentManifest): number {
 	if (isSingleArchive(comp)) return comp.size
+	if (isArchiveSet(comp)) return archiveSetSize(comp)
 	return comp.chunk_sizes.reduce((a, b) => a + b, 0)
 }
 
@@ -719,7 +736,15 @@ function getComponentTerminalObjectKey(
 	dirPrefix: string,
 	name: string,
 	comp: ComponentManifest,
-): string {
+): string | null {
+	if (isArchiveSet(comp)) {
+		// Archives upload before the manifest, so the last one stands in for
+		// the set; an empty set has nothing to check.
+		const last = comp.archives.at(-1)?.file
+		if (!last) return null
+		return last.includes('/') ? last : `${dirPrefix}/${last}`
+	}
+
 	if (isSingleArchive(comp)) {
 		// Shared-layout manifests store bucket-relative keys (they contain a
 		// '/'); native manifests store names relative to the snapshot directory.
@@ -741,9 +766,9 @@ async function isManifestLikelyComplete(
 	manifest: SnapshotManifest,
 	dirPrefix: string,
 ): Promise<boolean> {
-	const terminalKeys = Object.entries(manifest.components).map(([name, comp]) =>
-		getComponentTerminalObjectKey(dirPrefix, name, comp),
-	)
+	const terminalKeys = Object.entries(manifest.components)
+		.map(([name, comp]) => getComponentTerminalObjectKey(dirPrefix, name, comp))
+		.filter((key): key is string => key !== null)
 	const heads = await Promise.all(
 		terminalKeys.map((key) =>
 			withR2Retry(`checking manifest component ${key}`, () => bucket.head(key)),
