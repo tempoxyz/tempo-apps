@@ -14,6 +14,10 @@ const SOLC_GITHUB_RELEASES_URL = `${GITHUB_BASE_URL}/argotorg/solidity/releases/
 const VYPER_CACHE_DIR = '/tmp/vyper-cache'
 const VYPER_GITHUB_RELEASES_URL = `${GITHUB_BASE_URL}/vyperlang/vyper/releases/download`
 
+// A download, body included, that takes longer fails, so a stalled install shared by concurrent
+// requests is dropped and the next request starts over instead of waiting on it.
+const DOWNLOAD_TIMEOUT_MS = 120_000
+
 export async function getSolcPath(requestedVersion: string) {
 	await NodeFS.mkdir(SOLC_CACHE_DIR, { recursive: true })
 
@@ -34,7 +38,9 @@ async function downloadSolc(
 	let response: Response
 
 	const githubUrl = `${SOLC_GITHUB_RELEASES_URL}/v${tagVersion}/solc-static-linux`
-	response = await fetch(githubUrl)
+	response = await fetch(githubUrl, {
+		signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+	})
 
 	if (!response.ok) {
 		console.warn(
@@ -42,7 +48,9 @@ async function downloadSolc(
 		)
 
 		const binariesUrl = `${SOLC_BINARIES_URL}/linux-amd64/solc-linux-amd64-v${version}`
-		const fallbackResponse = await fetch(binariesUrl)
+		const fallbackResponse = await fetch(binariesUrl, {
+			signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+		})
 
 		if (!fallbackResponse.ok) {
 			throw new Error(
@@ -65,7 +73,9 @@ export async function getVyperPath(requestedVersion: string) {
 	const fsPath = `${VYPER_CACHE_DIR}/vyper-${download.version}`
 	return installOnce(fsPath, async () => {
 		const url = `${VYPER_GITHUB_RELEASES_URL}/v${download.version}/${encodeURIComponent(download.asset)}`
-		const response = await fetch(url)
+		const response = await fetch(url, {
+			signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+		})
 		if (!response.ok)
 			throw new Error(
 				`Failed to download Vyper ${download.version}: ${url} returned ${response.status}`,
@@ -333,7 +343,9 @@ async function installSolarDownload(download: SolarDownload): Promise<string> {
 async function downloadSolar(download: SolarDownload): Promise<Uint8Array> {
 	if (!download.version.includes('-')) {
 		const url = `${SOLAR_GITHUB_RELEASES_URL}/v${download.version}/solar-${SOLAR_PLATFORM}.tar.gz`
-		const response = await fetch(url)
+		const response = await fetch(url, {
+			signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+		})
 		if (!response.ok)
 			throw new Error(
 				`Failed to download solar ${download.version}: ${url} returned ${response.status}`,
@@ -347,7 +359,9 @@ async function downloadSolar(download: SolarDownload): Promise<Uint8Array> {
 	}
 	const fileName = `solar-${SOLAR_PLATFORM}-v${download.version}+commit.${download.rev.slice(0, 8)}`
 	const url = `${SOLAR_DEV_BUILDS_URL}/${encodeURIComponent(fileName)}`
-	const response = await fetch(url)
+	const response = await fetch(url, {
+		signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+	})
 	if (!response.ok)
 		throw new Error(
 			`Failed to download solar ${download.version}+commit.${download.rev.slice(0, 8)}: ${url} returned ${response.status}`,
