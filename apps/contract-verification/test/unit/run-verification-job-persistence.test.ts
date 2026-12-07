@@ -237,6 +237,18 @@ describe('runVerificationJob – resolved contract path', () => {
 		expect(compilation?.fullyQualifiedName).toBe('project/Counter.sol:Counter')
 	})
 
+	it('stores an absolute output path normalized like its sources', async () => {
+		const job = await runWithOutputPaths(
+			['/home/user/repo/src/Counter.sol'],
+			'src/Counter.sol:Counter',
+		)
+		expect(job?.errorCode).toBeNull()
+
+		const db = drizzle(env.CONTRACTS_DB)
+		const [compilation] = await db.select().from(DB.compiledContractsTable)
+		expect(compilation?.fullyQualifiedName).toBe('src/Counter.sol:Counter')
+	})
+
 	it('does not match an output path that only ends with the same characters', async () => {
 		const job = await runWithOutputPaths(['MyCounter.sol'])
 		expect(job?.errorCode).toBe('contract_not_found_in_output')

@@ -13,6 +13,7 @@ import {
 	sourcifyError,
 	filterSourcesByCompilerMetadata,
 	getCreationTransactionMetadata,
+	normalizeSourcePath,
 	type CreationTransactionClient,
 } from '#lib/utilities.ts'
 import {
@@ -1473,7 +1474,8 @@ async function runVerificationJob(
 				version: compilerVersion,
 				language: stdJsonInput.language,
 				name: contractName,
-				fullyQualifiedName: `${compiledPath}:${contractName}`,
+				// Normalized like the stored source paths, so the name always points at one of them.
+				fullyQualifiedName: `${normalizeSourcePath(compiledPath)}:${contractName}`,
 				compilerSettings: JSON.stringify(stdJsonInput.settings),
 				compilationArtifacts: JSON.stringify(compilationArtifacts),
 				creationCodeHash: creationCodeHashSha256,
