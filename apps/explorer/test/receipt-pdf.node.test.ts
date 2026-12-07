@@ -1,0 +1,120 @@
+import type { Browser, HTTPRequest } from '@cloudflare/puppeteer'
+import { describe, expect, it, vi } from 'vitest'
+import * as ReceiptPdf from '#lib/server/receipt-pdf'
+
+const url = 'https://explore.tempo.xyz/receipt/0xabc?plain='
+
+function fakeBrowser(
+	options: {
+		goto?: () => Promise<unknown>
+		idle?: () => Promise<unknown>
+	} = {},
+) {
+	const mainFrame = { name: 'main' }
+	const listeners: Array<(request: HTTPRequest) => void> = []
+	const page = {
+		evaluate: vi.fn(async () => undefined),
+		goto: vi.fn(options.goto ?? (async () => null)),
+		mainFrame: () => mainFrame,
+		on: vi.fn((event: string, listener: (request: HTTPRequest) => void) => {
+			if (event === 'request') listeners.push(listener)
+		}),
+		pdf: vi.fn(async () => new Uint8Array([37, 80, 68, 70])),
+		setExtraHTTPHeaders: vi.fn(async () => undefined),
+		setRequestInterception: vi.fn(async () => undefined),
+		waitForNetworkIdle: vi.fn(options.idle ?? (async () => undefined)),
+	}
+	const browser = {
+		close: vi.fn(async () => undefined),
+		newPage: vi.fn(async () => page),
+	}
+	const request = (navigation: boolean, frame: unknown) => {
+		const req = {
+			abort: vi.fn(async () => undefined),
+			continue: vi.fn(async () => undefined),
+			frame: () => frame,
+			isNavigationRequest: () => navigation,
+		}
+		for (const listener of listeners) listener(req as unknown as HTTPRequest)
+		return req
+	}
+	return {
+		browser,
+		mainFrame,
+		page,
+		request,
+		asBrowser: browser as unknown as Browser,
+	}
+}
+
+describe('ReceiptPdf.render', () => {
+	it('closes the browser when the receipt page never loads', async () => {
+		const fake = fakeBrowser({
+			goto: async () => {
+				throw new Error('Navigation timeout of 15000 ms exceeded')
+			},
+		})
+		await expect(
+			ReceiptPdf.render({ browser: fake.asBrowser, url }),
+		).rejects.toThrow('Navigation timeout')
+		expect(fake.browser.close).toHaveBeenCalledOnce()
+		expect(fake.page.pdf).not.toHaveBeenCalled()
+	})
+
+	it('waits for load with a bounded timeout instead of networkidle0', async () => {
+		const fake = fakeBrowser()
+		await ReceiptPdf.render({ browser: fake.asBrowser, url })
+		expect(fake.page.goto).toHaveBeenCalledWith(url, {
+			waitUntil: 'load',
+			timeout: ReceiptPdf.navigationTimeoutMs,
+		})
+		expect(fake.page.waitForNetworkIdle).toHaveBeenCalledWith({
+			idleTime: 500,
+			timeout: ReceiptPdf.settleTimeoutMs,
+		})
+	})
+
+	it('prints and closes even when the network never settles', async () => {
+		const fake = fakeBrowser({
+			idle: async () => {
+				throw new Error('Timed out after waiting 5000ms')
+			},
+		})
+		const pdf = await ReceiptPdf.render({ browser: fake.asBrowser, url })
+		expect(Array.from(pdf)).toEqual([37, 80, 68, 70])
+		expect(fake.browser.close).toHaveBeenCalledOnce()
+	})
+
+	it('skips embedded frames and lets the page and its assets load', async () => {
+		const fake = fakeBrowser()
+		await ReceiptPdf.render({ browser: fake.asBrowser, url })
+		expect(fake.page.setRequestInterception).toHaveBeenCalledWith(true)
+
+		const iframe = fake.request(true, { name: 'wallet iframe' })
+		expect(iframe.abort).toHaveBeenCalledOnce()
+		expect(iframe.continue).not.toHaveBeenCalled()
+
+		const document = fake.request(true, fake.mainFrame)
+		const asset = fake.request(false, { name: 'wallet iframe' })
+		for (const request of [document, asset]) {
+			expect(request.continue).toHaveBeenCalledOnce()
+			expect(request.abort).not.toHaveBeenCalled()
+		}
+	})
+
+	it('forwards request headers only when there are some', async () => {
+		const withHeaders = fakeBrowser()
+		await ReceiptPdf.render({
+			browser: withHeaders.asBrowser,
+			headers: { cookie: 'a=b' },
+			url,
+		})
+		expect(withHeaders.page.setExtraHTTPHeaders).toHaveBeenCalledWith({
+			cookie: 'a=b',
+		})
+
+		const without = fakeBrowser()
+		await ReceiptPdf.render({ browser: without.asBrowser, headers: {}, url })
+		expect(without.page.setExtraHTTPHeaders).not.toHaveBeenCalled()
+	})
+})
