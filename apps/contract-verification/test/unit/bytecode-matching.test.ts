@@ -874,6 +874,50 @@ describe('solar output', () => {
 		expect(result.match).toBe('match')
 	})
 
+	it('does not partially match deployed code with a longer auxdata tail', () => {
+		const onchain = solarFixture.onchainRuntimeBytecode
+		const { executionBytecode, auxdata } = splitAuxdata(onchain)
+		if (!auxdata) throw new Error('expected auxdata')
+		// A CBOR byte string of 64 bytes (5840 + payload) with its 2-byte length.
+		const longerTail = `5840${'00'.repeat(64)}0042`
+		const result = matchBytecode({
+			onchainBytecode: `${executionBytecode}${longerTail}` as `0x${string}`,
+			recompiledBytecode: runtime,
+			isCreation: false,
+			immutableReferences,
+			auxdataStyle: AuxdataStyle.SOLIDITY,
+		})
+		expect(splitAuxdata(`${executionBytecode}${longerTail}`).auxdata).toBe(
+			`5840${'00'.repeat(64)}`,
+		)
+		expect(result.match).toBeNull()
+	})
+
+	it('does not partially match a same-length tail that is not the compiled auxdata', () => {
+		const onchain = solarFixture.onchainRuntimeBytecode
+		const { executionBytecode, auxdata } = splitAuxdata(onchain)
+		if (!auxdata) throw new Error('expected auxdata')
+		// One CBOR byte string spanning the compiled auxdata length, with its 2-byte length.
+		const size = auxdata.length / 2
+		const payload = size - 2
+		const tail =
+			'58' +
+			payload.toString(16).padStart(2, '0') +
+			'00'.repeat(payload) +
+			size.toString(16).padStart(4, '0')
+		const result = matchBytecode({
+			onchainBytecode: (executionBytecode + tail) as `0x${string}`,
+			recompiledBytecode: runtime,
+			isCreation: false,
+			immutableReferences,
+			auxdataStyle: AuxdataStyle.SOLIDITY,
+		})
+		expect(splitAuxdata(executionBytecode + tail).auxdata?.length).toBe(
+			auxdata.length,
+		)
+		expect(result.match).toBeNull()
+	})
+
 	it('does not match different execution bytecode', () => {
 		const result = matchBytecode({
 			onchainBytecode: solarFixture.onchainRuntimeBytecode.replace(

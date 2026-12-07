@@ -242,6 +242,69 @@ export function getSolarAuxdataVersion(bytecode: string): string | null {
 }
 
 /**
+ * Whether two decoded CBOR values have the same structure: maps with the same keys, arrays of the
+ * same length, byte strings of the same length and scalars of the same type. Values may differ,
+ * as hashes and compiler versions do between builds of the same code.
+ */
+function sameCborShape(a: unknown, b: unknown): boolean {
+	if (a instanceof Uint8Array || b instanceof Uint8Array)
+		return (
+			a instanceof Uint8Array &&
+			b instanceof Uint8Array &&
+			a.length === b.length
+		)
+	if (Array.isArray(a) || Array.isArray(b))
+		return (
+			Array.isArray(a) &&
+			Array.isArray(b) &&
+			a.length === b.length &&
+			a.every((value, index) => sameCborShape(value, b[index]))
+		)
+	if (a instanceof Map || b instanceof Map) {
+		if (!(a instanceof Map && b instanceof Map) || a.size !== b.size)
+			return false
+		for (const [key, value] of a) {
+			if (!b.has(key) || !sameCborShape(value, b.get(key))) return false
+		}
+		return true
+	}
+	if (
+		a !== null &&
+		b !== null &&
+		typeof a === 'object' &&
+		typeof b === 'object'
+	) {
+		const aRecord = a as Record<string, unknown>
+		const bRecord = b as Record<string, unknown>
+		const keys = Object.keys(aRecord)
+		return (
+			keys.length === Object.keys(bRecord).length &&
+			keys.every(
+				(key) =>
+					Object.hasOwn(bRecord, key) &&
+					sameCborShape(aRecord[key], bRecord[key]),
+			)
+		)
+	}
+	return typeof a === typeof b && (a === null) === (b === null)
+}
+
+/**
+ * Whether deployed auxdata is the compiled auxdata with only its hash contents changed.
+ */
+function isSameAuxdataShape(onchain: string, recompiled: string): boolean {
+	if (onchain.length !== recompiled.length) return false
+	try {
+		return sameCborShape(
+			CBOR.decode(Hex.toBytes(`0x${onchain}`)),
+			CBOR.decode(Hex.toBytes(`0x${recompiled}`)),
+		)
+	} catch {
+		return false
+	}
+}
+
+/**
  * Attempts to decode the auxdata to verify if it's CBOR-encoded.
  */
 function isCborEncoded(auxdata: string): boolean {
@@ -947,10 +1010,14 @@ export function matchBytecode(
 
 	// Strip the onchain auxdata only when the compiler output carries auxdata of its own and
 	// executable code remains, so trailing bytes that merely decode as CBOR are never ignored.
+	// Deployed code must also carry auxdata of the compiled shape: the metadata hash may differ,
+	// but any other tail is code the recompilation does not account for.
 	const canIgnoreAuxdata =
 		recompiledSplit.auxdata !== null &&
 		onchainSplit.auxdata !== null &&
-		recompiledSplit.executionBytecode.replace(/^0x/i, '') !== ''
+		recompiledSplit.executionBytecode.replace(/^0x/i, '') !== '' &&
+		(isCreation ||
+			isSameAuxdataShape(onchainSplit.auxdata, recompiledSplit.auxdata))
 
 	const executionMatch =
 		canIgnoreAuxdata &&
