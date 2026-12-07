@@ -498,6 +498,90 @@ describe('runVerificationJob – source path normalization persistence', () => {
 	})
 })
 
+describe('runVerificationJob – incomplete compiler output', () => {
+	const entry = counterFixture.solcOutput.contracts['Counter.sol']?.Counter
+	if (!entry) throw new Error('fixture contract entry missing')
+
+	async function runWithContract(contract: Record<string, unknown>) {
+		const jobId = globalThis.crypto.randomUUID()
+		await insertJobRow(jobId)
+		await runVerificationJob(
+			env,
+			{ ...JOB_DEFAULTS, jobId },
+			{
+				...makeClientStub(),
+				...makeContainerStub({
+					...counterFixture.solcOutput,
+					contracts: { 'Counter.sol': { Counter: contract } },
+				}),
+			},
+		)
+		return getJobRow(jobId)
+	}
+
+	async function expectNothingStored() {
+		const db = drizzle(env.CONTRACTS_DB)
+		expect(await db.select().from(DB.compiledContractsTable)).toHaveLength(0)
+		expect(await db.select().from(DB.verifiedContractsTable)).toHaveLength(0)
+		expect(
+			await db.select().from(DB.compiledContractsSourcesTable),
+		).toHaveLength(0)
+	}
+
+	it('stores nothing when the output has no ABI', async () => {
+		const { abi: _, ...contract } = entry
+		const job = await runWithContract(contract)
+		expect(job?.errorCode).toBe('incomplete_compiler_output')
+		expect(job?.verifiedContractId).toBeNull()
+		await expectNothingStored()
+	})
+
+	it('stores nothing when the ABI is not an array', async () => {
+		const job = await runWithContract({ ...entry, abi: {} })
+		expect(job?.errorCode).toBe('incomplete_compiler_output')
+		await expectNothingStored()
+	})
+
+	it('stores nothing when the output has no metadata', async () => {
+		const { metadata: _, ...contract } = entry
+		const job = await runWithContract(contract)
+		expect(job?.errorCode).toBe('incomplete_compiler_output')
+		await expectNothingStored()
+	})
+
+	it('stores nothing when the metadata lists none of the submitted sources', async () => {
+		const metadata = JSON.parse(entry.metadata) as {
+			sources: Record<string, unknown>
+		}
+		metadata.sources = { 'Other.sol': metadata.sources['Counter.sol'] }
+		const job = await runWithContract({
+			...entry,
+			metadata: JSON.stringify(metadata),
+		})
+		expect(job?.errorCode).toBe('incomplete_compiler_output')
+		await expectNothingStored()
+	})
+
+	it('verifies a later complete submission of the same bytecode', async () => {
+		const { abi: _, ...contract } = entry
+		await runWithContract(contract)
+
+		const job = await runWithContract(entry)
+		expect(job?.errorCode).toBeNull()
+		expect(job?.verifiedContractId).not.toBeNull()
+
+		const db = drizzle(env.CONTRACTS_DB)
+		const [compilation] = await db.select().from(DB.compiledContractsTable)
+		const artifacts = JSON.parse(compilation?.compilationArtifacts ?? '{}') as {
+			abi?: unknown
+		}
+		expect(artifacts.abi).toBeInstanceOf(Array)
+		expect(
+			await db.select().from(DB.compiledContractsSourcesTable),
+		).toHaveLength(1)
+	})
+})
+
 // ---------------------------------------------------------------------------
 // 4. ABI with unsupported / malformed items
 // ---------------------------------------------------------------------------

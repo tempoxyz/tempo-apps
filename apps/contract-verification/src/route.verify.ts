@@ -12,6 +12,7 @@ import {
 	formatError,
 	sourcifyError,
 	filterSourcesByCompilerMetadata,
+	getCompilerMetadataSourcePaths,
 	getCreationTransactionMetadata,
 	type CreationTransactionClient,
 } from '#lib/utilities.ts'
@@ -1155,6 +1156,26 @@ async function runVerificationJob(
 			return
 		}
 
+		const incompleteOutput = missingCompilerOutput({
+			compiledContract,
+			sources: stdJsonInput.sources,
+			isVyper,
+		})
+		if (incompleteOutput) {
+			await db
+				.update(verificationJobsTable)
+				.set({
+					completedAt: new Date().toISOString(),
+					errorCode: 'incomplete_compiler_output',
+					errorData: JSON.stringify({
+						message: `Compiler output for ${contractIdentifier} ${incompleteOutput}`,
+					}),
+					compilationTime: Date.now() - startTime,
+				})
+				.where(eq(verificationJobsTable.id, jobId))
+			return
+		}
+
 		const deployedObject = compiledContract.evm.deployedBytecode.object
 		const bytecodeObject = compiledContract.evm.bytecode.object
 		const compiledBytecode = deployedObject.startsWith('0x')
@@ -1702,6 +1723,42 @@ async function runVerificationJob(
 			})
 			.where(eq(verificationJobsTable.id, jobId))
 	}
+}
+
+/**
+ * Why a compiled contract cannot be stored, or null when it can. Every stored verification needs
+ * the ABI and bytecode, and a Solidity (solc or solar) one also needs metadata naming at least one
+ * submitted source, since the stored sources are the submitted ones the metadata lists. Checked
+ * before anything is written, so an incomplete output never leaves a compilation behind for later
+ * jobs to reuse.
+ */
+export function missingCompilerOutput(parameters: {
+	compiledContract: unknown
+	sources: Record<string, unknown>
+	isVyper: boolean
+}): string | null {
+	const { compiledContract, sources, isVyper } = parameters
+	const contract = (compiledContract ?? {}) as {
+		abi?: unknown
+		metadata?: unknown
+		evm?: {
+			bytecode?: { object?: unknown }
+			deployedBytecode?: { object?: unknown }
+		}
+	}
+	if (!Array.isArray(contract.abi)) return 'has no ABI'
+	if (
+		typeof contract.evm?.bytecode?.object !== 'string' ||
+		typeof contract.evm?.deployedBytecode?.object !== 'string'
+	)
+		return 'has no bytecode'
+	if (isVyper) return null
+	if (typeof contract.metadata !== 'string' || contract.metadata === '')
+		return 'has no metadata'
+	const metadataSources = getCompilerMetadataSourcePaths(contract.metadata)
+	if (![...metadataSources].some((path) => Object.hasOwn(sources, path)))
+		return 'has metadata that lists none of the submitted sources'
+	return null
 }
 
 export { runVerificationJob, verifyRoute }
