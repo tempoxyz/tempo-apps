@@ -266,6 +266,28 @@ describe('runVerificationJob – resolved contract path', () => {
 		const db = drizzle(env.CONTRACTS_DB)
 		expect(await db.select().from(DB.compiledContractsTable)).toHaveLength(0)
 	})
+
+	it('counts only output paths that hold the contract name as their own key', async () => {
+		const jobId = globalThis.crypto.randomUUID()
+		await insertJobRow(jobId)
+		const output = {
+			...counterFixture.solcOutput,
+			contracts: {
+				'a/Counter.sol': { toString: originalEntry },
+				'b/Counter.sol': { Counter: originalEntry },
+			},
+		}
+		await runVerificationJob(
+			env,
+			{ ...JOB_DEFAULTS, jobId, contractIdentifier: 'Counter.sol:toString' },
+			{ ...makeClientStub(), ...makeContainerStub(output) },
+		)
+		expect((await getJobRow(jobId))?.errorCode).toBeNull()
+
+		const db = drizzle(env.CONTRACTS_DB)
+		const [compilation] = await db.select().from(DB.compiledContractsTable)
+		expect(compilation?.fullyQualifiedName).toBe('a/Counter.sol:toString')
+	})
 })
 
 // ---------------------------------------------------------------------------

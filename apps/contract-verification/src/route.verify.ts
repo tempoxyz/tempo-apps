@@ -1128,20 +1128,29 @@ async function runVerificationJob(
 		// Get compiled bytecode for the target contract. When the compiler keys its output by a
 		// longer path, fall back to the one output path that ends in "/<contractPath>" and holds
 		// the contract, and record that path as the contract's.
+		// Only own keys count, so a name such as "toString" never resolves to a prototype member.
+		const outputContracts = compileOutput.contracts ?? {}
+		const getCompiledContract = (outputPath: string) => {
+			const contracts = Object.hasOwn(outputContracts, outputPath)
+				? outputContracts[outputPath]
+				: undefined
+			return contracts && Object.hasOwn(contracts, contractName)
+				? contracts[contractName]
+				: undefined
+		}
 		let compiledPath = contractPath
-		let compiledContract =
-			compileOutput.contracts?.[contractPath]?.[contractName]
+		let compiledContract = getCompiledContract(contractPath)
 
-		if (!compiledContract && compileOutput.contracts && contractPath) {
-			const candidates = Object.keys(compileOutput.contracts).filter(
+		if (!compiledContract && contractPath) {
+			const candidates = Object.keys(outputContracts).filter(
 				(outputPath) =>
 					outputPath.endsWith(`/${contractPath}`) &&
-					compileOutput.contracts?.[outputPath]?.[contractName],
+					getCompiledContract(outputPath),
 			)
 			const [candidate] = candidates
 			if (candidates.length === 1 && candidate) {
 				compiledPath = candidate
-				compiledContract = compileOutput.contracts[candidate]?.[contractName]
+				compiledContract = getCompiledContract(candidate)
 			}
 		}
 
