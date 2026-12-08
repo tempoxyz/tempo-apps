@@ -363,9 +363,13 @@ describe('bindFunction', () => {
 		)
 	})
 
-	it('shares the contract ABI when the selector is unique', () => {
+	it('binds the function with only the contract errors', () => {
 		const [status] = getReadFunctions(abi).filter((fn) => fn.name === 'status')
-		expect(bindFunction(status as AbiFunction, abi).abi).toBe(abi)
+		const errors = abi.filter((item) => item.type === 'error')
+		expect(bindFunction(status as AbiFunction, abi).abi).toEqual([
+			status,
+			...errors,
+		])
 	})
 
 	it('binds only the selected entry when two functions share a selector', () => {

@@ -1,5 +1,6 @@
 import { loaders, whatsabi } from '@shazow/whatsabi'
 import type { Address, Hex } from 'ox'
+import type { AbiError } from 'abitype'
 import type { Abi, AbiEvent, AbiFunction, AbiParameter } from 'viem'
 import {
 	decodeEventLog,
@@ -591,32 +592,26 @@ export function getFunctionSelector(fn: AbiFunction): string {
 	return '0x00000000'
 }
 
-const sharedSelectors = new WeakMap<Abi, Set<string>>()
+const contractErrors = new WeakMap<Abi, readonly AbiError[]>()
 
-/** Selectors that more than one named function in `abi` hashes to. */
-function getSharedSelectors(abi: Abi): Set<string> {
-	const cached = sharedSelectors.get(abi)
-	if (cached) return cached
-	const seen = new Set<string>()
-	const shared = new Set<string>()
-	for (const item of abi) {
-		if (item.type !== 'function' || !item.name) continue
-		const selector = toFunctionSelector(item)
-		if (seen.has(selector)) shared.add(selector)
-		seen.add(selector)
+/** The custom errors in `abi`, collected once per ABI. */
+function getContractErrors(abi: Abi): readonly AbiError[] {
+	let errors = contractErrors.get(abi)
+	if (!errors) {
+		errors = abi.filter((item): item is AbiError => item.type === 'error')
+		contractErrors.set(abi, errors)
 	}
-	sharedSelectors.set(abi, shared)
-	return shared
+	return errors
 }
 
 /**
  * The ABI and function name that make viem call exactly `fn`. A named function
- * is looked up by its selector, so a same-name overload is never picked from
- * the arguments' JavaScript types, and the shared `abi` keeps every error for
- * decoding reverts. Only when another function in `abi` hashes to the same
- * selector does `fn` get its own ABI, holding `fn` and the non-function
- * entries. Unnamed (bytecode-inferred) functions get a one-entry ABI named by
- * their selector, which viem encodes only when it is the ABI's sole entry.
+ * gets an ABI holding only `fn` and the contract's errors, looked up by its
+ * selector: no overload or colliding selector can be picked from the
+ * arguments' JavaScript types, viem hashes one function per lookup, and
+ * reverts still decode against every custom error. Unnamed (bytecode-inferred)
+ * functions get a one-entry ABI named by their selector, which viem encodes
+ * only when it is the ABI's sole entry.
  */
 export function bindFunction(
 	fn: AbiFunction,
@@ -626,12 +621,9 @@ export function bindFunction(
 		const selector = getFunctionSelector(fn)
 		return { abi: [{ ...fn, name: selector }], functionName: selector }
 	}
-	const selector = toFunctionSelector(fn)
-	if (!getSharedSelectors(abi).has(selector))
-		return { abi, functionName: selector }
 	return {
-		abi: [fn, ...abi.filter((item) => item.type !== 'function')],
-		functionName: selector,
+		abi: [fn, ...getContractErrors(abi)],
+		functionName: toFunctionSelector(fn),
 	}
 }
 
