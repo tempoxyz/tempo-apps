@@ -2,12 +2,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loaders } from '@shazow/whatsabi'
 import {
 	decodeAbiParameters,
+	decodeErrorResult,
 	decodeFunctionData,
+	decodeFunctionResult,
+	encodeErrorResult,
+	encodeFunctionData,
 	encodeAbiParameters,
 	parseAbi,
 	parseAbiParameters,
 	toEventSelector,
+	toFunctionSelector,
 	type Abi,
+	type AbiFunction,
 } from 'viem'
 import { Addresses } from 'viem/tempo'
 import {
@@ -18,6 +24,8 @@ import {
 } from '#lib/abis'
 import {
 	getAbiItem,
+	bindFunction,
+	getFunctionKey,
 	getContractAbi,
 	getContractInfo,
 	getReadFunctions,
@@ -289,6 +297,135 @@ describe('contract function classification', () => {
 				'setMinterAllowance',
 			])
 		}
+	})
+})
+
+describe('bindFunction', () => {
+	const abi = parseAbi([
+		'function label(uint64) pure returns (string)',
+		'function label(uint128) pure returns (string)',
+		'function quota(uint256) pure returns (uint256)',
+		'function quota(uint8) pure returns (uint256)',
+		'function resolve(bytes32) pure returns (string)',
+		'function resolve(string) pure returns (string)',
+		'function status() view returns (uint256)',
+		'error status(uint256 code)',
+	])
+
+	it('encodes and decodes each same-name overload as itself', () => {
+		const reads = getReadFunctions(abi).filter((fn) => fn.inputs.length > 0)
+		expect(reads).toHaveLength(6)
+		for (const fn of reads) {
+			const arg =
+				fn.inputs[0]?.type === 'string'
+					? 'alice'
+					: fn.inputs[0]?.type === 'bytes32'
+						? `0x${'11'.repeat(32)}`
+						: 5n
+			const bound = bindFunction(fn, abi)
+			const data = encodeFunctionData({ ...bound, args: [arg] })
+			expect(data.slice(0, 10)).toBe(toFunctionSelector(fn))
+			const result = encodeAbiParameters(fn.outputs, [
+				fn.outputs[0]?.type === 'string' ? 'ok' : 7n,
+			])
+			expect(
+				decodeFunctionResult({ ...bound, args: [arg], data: result }),
+			).toBe(fn.outputs[0]?.type === 'string' ? 'ok' : 7n)
+		}
+	})
+
+	it('accepts values only the selected overload can hold', () => {
+		const [quota256] = getReadFunctions(abi).filter(
+			(fn) => fn.name === 'quota' && fn.inputs[0]?.type === 'uint256',
+		)
+		const data = encodeFunctionData({
+			...bindFunction(quota256 as AbiFunction, abi),
+			args: [300n],
+		})
+		expect(data.slice(0, 10)).toBe(
+			toFunctionSelector('function quota(uint256)'),
+		)
+	})
+
+	it('keeps every contract error, including one named like the function', () => {
+		const [status] = getReadFunctions(abi).filter((fn) => fn.name === 'status')
+		const bound = bindFunction(status as AbiFunction, abi)
+		const revert = encodeErrorResult({
+			abi,
+			errorName: 'status',
+			args: [9n],
+		})
+		const decoded = decodeErrorResult({ abi: bound.abi, data: revert })
+		expect(decoded.errorName).toBe('status')
+		expect(decoded.args).toEqual([9n])
+		expect(encodeFunctionData(bound)).toBe(
+			toFunctionSelector('function status()'),
+		)
+	})
+
+	it('binds the function with only the contract errors', () => {
+		const [status] = getReadFunctions(abi).filter((fn) => fn.name === 'status')
+		const errors = abi.filter((item) => item.type === 'error')
+		expect(bindFunction(status as AbiFunction, abi).abi).toEqual([
+			status,
+			...errors,
+		])
+	})
+
+	it('binds only the selected entry when two functions share a selector', () => {
+		const colliding = parseAbi([
+			'function burn(uint256)',
+			'function collate_propagate_storage(bytes16)',
+			'error status(uint256 code)',
+		])
+		const [burn, collate] = colliding as readonly AbiFunction[]
+		expect(toFunctionSelector(burn as AbiFunction)).toBe(
+			toFunctionSelector(collate as AbiFunction),
+		)
+		for (const [fn, arg] of [
+			[burn, 5n],
+			[collate, `0x${'22'.repeat(16)}`],
+		] as const) {
+			const bound = bindFunction(fn as AbiFunction, colliding)
+			const fns = bound.abi.filter((item) => item.type === 'function')
+			expect(fns).toEqual([fn])
+			expect(bound.abi).toContainEqual(colliding[2])
+			expect(encodeFunctionData({ ...bound, args: [arg] } as never)).toBe(
+				encodeFunctionData({ abi: [fn as AbiFunction], args: [arg] } as never),
+			)
+		}
+	})
+
+	it('names unnamed functions by selector in a one-entry ABI', () => {
+		const fn = {
+			type: 'function',
+			name: '',
+			selector: '0x12345678',
+			inputs: [],
+			outputs: [],
+			stateMutability: 'view',
+		} as unknown as AbiFunction
+		const bound = bindFunction(fn, abi)
+		expect(bound.functionName).toBe('0x12345678')
+		expect(bound.abi).toHaveLength(1)
+		expect(encodeFunctionData(bound)).toBe('0x12345678')
+	})
+})
+
+describe('getFunctionKey', () => {
+	it('differs for entries that share a selector but not a signature', () => {
+		const [named] = parseAbi(['function transfer(address,uint256)'])
+		const inferred = {
+			type: 'function',
+			name: '',
+			selector: toFunctionSelector(named as AbiFunction),
+			inputs: [{ type: 'bytes', name: '' }],
+			outputs: [],
+			stateMutability: 'nonpayable',
+		} as unknown as AbiFunction
+		expect(getFunctionKey(named as AbiFunction)).not.toBe(
+			getFunctionKey(inferred),
+		)
 	})
 })
 

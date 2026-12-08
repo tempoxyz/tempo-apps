@@ -1,5 +1,6 @@
 import { loaders, whatsabi } from '@shazow/whatsabi'
 import type { Address, Hex } from 'ox'
+import type { AbiError } from 'abitype'
 import type { Abi, AbiEvent, AbiFunction, AbiParameter } from 'viem'
 import {
 	decodeEventLog,
@@ -7,6 +8,7 @@ import {
 	parseAbiItem,
 	stringify,
 	toFunctionSelector,
+	toFunctionSignature,
 } from 'viem'
 import { Addresses } from 'viem/tempo'
 import {
@@ -588,6 +590,46 @@ export function getFunctionSelector(fn: AbiFunction): string {
 	if (fn.name) return toFunctionSelector(fn)
 	// Fallback - shouldn't happen for valid ABIs
 	return '0x00000000'
+}
+
+const contractErrors = new WeakMap<Abi, readonly AbiError[]>()
+
+/** The custom errors in `abi`, collected once per ABI. */
+function getContractErrors(abi: Abi): readonly AbiError[] {
+	let errors = contractErrors.get(abi)
+	if (!errors) {
+		errors = abi.filter((item): item is AbiError => item.type === 'error')
+		contractErrors.set(abi, errors)
+	}
+	return errors
+}
+
+/**
+ * The ABI and function name that make viem call exactly `fn`. A named function
+ * gets an ABI holding only `fn` and the contract's errors, looked up by its
+ * selector: no overload or colliding selector can be picked from the
+ * arguments' JavaScript types, viem hashes one function per lookup, and
+ * reverts still decode against every custom error. Unnamed (bytecode-inferred)
+ * functions get a one-entry ABI named by their selector, which viem encodes
+ * only when it is the ABI's sole entry.
+ */
+export function bindFunction(
+	fn: AbiFunction,
+	abi: Abi,
+): { abi: Abi; functionName: string } {
+	if (!fn.name) {
+		const selector = getFunctionSelector(fn)
+		return { abi: [{ ...fn, name: selector }], functionName: selector }
+	}
+	return {
+		abi: [fn, ...getContractErrors(abi)],
+		functionName: toFunctionSelector(fn),
+	}
+}
+
+/** A row key unique per signature, so a row remounts when its entry changes. */
+export function getFunctionKey(fn: AbiFunction): string {
+	return `${getFunctionSelector(fn)}-${toFunctionSignature(fn)}`
 }
 
 /**
