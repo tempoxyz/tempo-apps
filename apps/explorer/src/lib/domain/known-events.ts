@@ -2152,6 +2152,53 @@ function createDetectors(
 			return null
 		},
 
+		configurableAccount(event: ParsedEvent) {
+			const { eventName, args } = event
+
+			if (
+				eventName !== 'AccountUpgraded' &&
+				eventName !== 'ConfigurableAccountConfigUpdated'
+			)
+				return null
+
+			if (!Address.isEqual(event.address, Addresses.configurableAccount))
+				return null
+
+			const owners = args.owners as readonly {
+				owner: Address.Address
+				weight: number
+			}[]
+			const note: Array<[label: string, value: KnownEventPart]> = [
+				['Threshold', { type: 'number', value: args.threshold }],
+				...owners.map(
+					({ owner, weight }) =>
+						[
+							`Signer (weight ${weight})`,
+							{ type: 'account', value: owner },
+						] as [string, KnownEventPart],
+				),
+			]
+
+			if (eventName === 'AccountUpgraded')
+				return {
+					type: 'account upgraded',
+					parts: [
+						{ type: 'action', value: 'Upgrade to Configurable Account' },
+						{ type: 'account', value: args.account },
+					],
+					note,
+				}
+
+			return {
+				type: 'account config updated',
+				parts: [
+					{ type: 'action', value: 'Update Account Signers' },
+					{ type: 'account', value: args.account },
+				],
+				note: [['Version', { type: 'number', value: args.version }], ...note],
+			}
+		},
+
 		accountKeychain(event: ParsedEvent) {
 			const { eventName, args } = event
 
@@ -2663,6 +2710,7 @@ export function parseKnownEvent(
 		detectors.receivePolicyGuard(event) ||
 		detectors.feeManager(event) ||
 		detectors.nonce(event) ||
+		detectors.configurableAccount(event) ||
 		detectors.accountKeychain(event) ||
 		detectors.feeAmm(event) ||
 		detectors.streamChannel(event) ||
@@ -3369,6 +3417,7 @@ export function parseKnownEvents(
 			detectors.receivePolicyGuard(event) ||
 			detectors.feeManager(event) ||
 			detectors.nonce(event) ||
+			detectors.configurableAccount(event) ||
 			detectors.accountKeychain(event) ||
 			detectors.feeAmm(event) ||
 			detectors.streamChannel(event) ||
