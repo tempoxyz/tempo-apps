@@ -4,6 +4,7 @@ import {
 	decodeAbiParameters,
 	decodeErrorResult,
 	decodeFunctionData,
+	decodeFunctionResult,
 	encodeErrorResult,
 	encodeFunctionData,
 	encodeAbiParameters,
@@ -23,7 +24,8 @@ import {
 } from '#lib/abis'
 import {
 	getAbiItem,
-	getFunctionAbi,
+	bindFunction,
+	getFunctionKey,
 	getContractAbi,
 	getContractInfo,
 	getReadFunctions,
@@ -298,7 +300,7 @@ describe('contract function classification', () => {
 	})
 })
 
-describe('getFunctionAbi', () => {
+describe('bindFunction', () => {
 	const abi = parseAbi([
 		'function label(uint64) pure returns (string)',
 		'function label(uint128) pure returns (string)',
@@ -306,10 +308,12 @@ describe('getFunctionAbi', () => {
 		'function quota(uint8) pure returns (uint256)',
 		'function resolve(bytes32) pure returns (string)',
 		'function resolve(string) pure returns (string)',
+		'function status() view returns (uint256)',
+		'error status(uint256 code)',
 	])
 
-	it('encodes each same-name overload with its own selector', () => {
-		const reads = getReadFunctions(abi)
+	it('encodes and decodes each same-name overload as itself', () => {
+		const reads = getReadFunctions(abi).filter((fn) => fn.inputs.length > 0)
 		expect(reads).toHaveLength(6)
 		for (const fn of reads) {
 			const arg =
@@ -318,12 +322,15 @@ describe('getFunctionAbi', () => {
 					: fn.inputs[0]?.type === 'bytes32'
 						? `0x${'11'.repeat(32)}`
 						: 5n
-			const data = encodeFunctionData({
-				abi: getFunctionAbi(fn),
-				functionName: fn.name,
-				args: [arg],
-			})
+			const bound = bindFunction(fn, abi)
+			const data = encodeFunctionData({ ...bound, args: [arg] })
 			expect(data.slice(0, 10)).toBe(toFunctionSelector(fn))
+			const result = encodeAbiParameters(fn.outputs, [
+				fn.outputs[0]?.type === 'string' ? 'ok' : 7n,
+			])
+			expect(
+				decodeFunctionResult({ ...bound, args: [arg], data: result }),
+			).toBe(fn.outputs[0]?.type === 'string' ? 'ok' : 7n)
 		}
 	})
 
@@ -332,8 +339,7 @@ describe('getFunctionAbi', () => {
 			(fn) => fn.name === 'quota' && fn.inputs[0]?.type === 'uint256',
 		)
 		const data = encodeFunctionData({
-			abi: getFunctionAbi(quota256 as AbiFunction),
-			functionName: 'quota',
+			...bindFunction(quota256 as AbiFunction, abi),
 			args: [300n],
 		})
 		expect(data.slice(0, 10)).toBe(
@@ -341,7 +347,23 @@ describe('getFunctionAbi', () => {
 		)
 	})
 
-	it('names unnamed functions by selector', () => {
+	it('keeps every contract error, including one named like the function', () => {
+		const [status] = getReadFunctions(abi).filter((fn) => fn.name === 'status')
+		const bound = bindFunction(status as AbiFunction, abi)
+		const revert = encodeErrorResult({
+			abi,
+			errorName: 'status',
+			args: [9n],
+		})
+		const decoded = decodeErrorResult({ abi: bound.abi, data: revert })
+		expect(decoded.errorName).toBe('status')
+		expect(decoded.args).toEqual([9n])
+		expect(encodeFunctionData(bound)).toBe(
+			toFunctionSelector('function status()'),
+		)
+	})
+
+	it('names unnamed functions by selector in a one-entry ABI', () => {
 		const fn = {
 			type: 'function',
 			name: '',
@@ -350,35 +372,27 @@ describe('getFunctionAbi', () => {
 			outputs: [],
 			stateMutability: 'view',
 		} as unknown as AbiFunction
-		const bound = getFunctionAbi(fn, parseAbi(['error Unauthorized()']))
-		expect(bound).toHaveLength(1)
-		expect((bound[0] as AbiFunction).name).toBe('0x12345678')
-		expect(encodeFunctionData({ abi: bound, functionName: '0x12345678' })).toBe(
-			'0x12345678',
-		)
+		const bound = bindFunction(fn, abi)
+		expect(bound.functionName).toBe('0x12345678')
+		expect(bound.abi).toHaveLength(1)
+		expect(encodeFunctionData(bound)).toBe('0x12345678')
 	})
+})
 
-	it('keeps the contract errors so reverts decode by name', () => {
-		const withErrors = parseAbi([
-			'function label(uint64) pure returns (string)',
-			'function label(uint128) pure returns (string)',
-			'error Unauthorized(address caller)',
-		])
-		const [label64] = getReadFunctions(withErrors)
-		const bound = getFunctionAbi(label64 as AbiFunction, withErrors)
-		expect(bound.filter((item) => item.type === 'function')).toHaveLength(1)
-		const caller = '0x0000000000000000000000000000000000000001'
-		const revert = encodeErrorResult({
-			abi: withErrors,
-			errorName: 'Unauthorized',
-			args: [caller],
-		})
-		const decoded = decodeErrorResult({ abi: bound, data: revert })
-		expect(decoded.errorName).toBe('Unauthorized')
-		expect(decoded.args).toEqual([caller])
-		expect(
-			encodeFunctionData({ abi: bound, functionName: 'label', args: [5n] }),
-		).toMatch(new RegExp(`^${toFunctionSelector(label64 as AbiFunction)}`))
+describe('getFunctionKey', () => {
+	it('differs for entries that share a selector but not a signature', () => {
+		const [named] = parseAbi(['function transfer(address,uint256)'])
+		const inferred = {
+			type: 'function',
+			name: '',
+			selector: toFunctionSelector(named as AbiFunction),
+			inputs: [{ type: 'bytes', name: '' }],
+			outputs: [],
+			stateMutability: 'nonpayable',
+		} as unknown as AbiFunction
+		expect(getFunctionKey(named as AbiFunction)).not.toBe(
+			getFunctionKey(inferred),
+		)
 	})
 })
 

@@ -7,6 +7,7 @@ import {
 	parseAbiItem,
 	stringify,
 	toFunctionSelector,
+	toFunctionSignature,
 } from 'viem'
 import { Addresses } from 'viem/tempo'
 import {
@@ -591,19 +592,27 @@ export function getFunctionSelector(fn: AbiFunction): string {
 }
 
 /**
- * An ABI bound to `fn`: its one function entry plus the contract's errors.
- * Passing it (with `fn.name` as the function name) makes viem encode and
- * decode exactly this overload instead of re-resolving a same-name sibling from
- * the arguments' JavaScript types, while custom-error reverts still decode by
- * name. Unnamed functions get only their entry, named by selector: viem
- * encodes a selector name only when it is the ABI's sole entry.
+ * The ABI and function name that make viem call exactly `fn`. A named function
+ * is looked up by its selector, which viem matches only against function
+ * entries, so a same-name overload is never re-resolved from the arguments'
+ * JavaScript types and every custom error in `abi` still decodes reverts.
+ * Unnamed (bytecode-inferred) functions get a one-entry ABI named by their
+ * selector, which viem encodes only when it is the ABI's sole entry.
  */
-export function getFunctionAbi(fn: AbiFunction, abi: Abi = []): Abi {
-	if (!fn.name) return [{ ...fn, name: getFunctionSelector(fn) }]
-	return [
-		fn,
-		...abi.filter((item) => item.type === 'error' && item.name !== fn.name),
-	]
+export function bindFunction(
+	fn: AbiFunction,
+	abi: Abi,
+): { abi: Abi; functionName: string } {
+	if (!fn.name) {
+		const selector = getFunctionSelector(fn)
+		return { abi: [{ ...fn, name: selector }], functionName: selector }
+	}
+	return { abi, functionName: toFunctionSelector(fn) }
+}
+
+/** A row key unique per signature, so a row remounts when its entry changes. */
+export function getFunctionKey(fn: AbiFunction): string {
+	return `${getFunctionSelector(fn)}-${toFunctionSignature(fn)}`
 }
 
 /**

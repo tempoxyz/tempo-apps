@@ -8,7 +8,8 @@ import { encodeFunctionData } from 'viem'
 import { useConnection, useWriteContract } from 'wagmi'
 import { cx } from '#lib/css'
 import {
-	getFunctionAbi,
+	bindFunction,
+	getFunctionKey,
 	getFunctionSelector,
 	getInputType,
 	getPlaceholder,
@@ -65,7 +66,7 @@ export function ContractWriter(props: ContractWriter.Props) {
 		<div className="flex flex-col gap-[12px]">
 			{writeFunctions.map((fn) => (
 				<WriteContractFunction
-					key={`${getFunctionSelector(fn)}-${key}`}
+					key={`${getFunctionKey(fn)}-${key}`}
 					address={address}
 					abi={abi}
 					fn={fn}
@@ -105,11 +106,10 @@ function WriteContractFunction(props: {
 	fn: WriteFunction
 }) {
 	const { fn } = props
-	const fnAbi = React.useMemo(
-		() => getFunctionAbi(fn, props.abi),
+	const bound = React.useMemo(
+		() => bindFunction(fn, props.abi),
 		[fn, props.abi],
 	)
-	const functionName = fn.name || getFunctionSelector(fn)
 	// Arguments are kept by position and the native amount on its own, so no
 	// parameter name (`value`, empty, missing or repeated) can share a field
 	// with another argument or with the amount sent.
@@ -155,15 +155,15 @@ function WriteContractFunction(props: {
 		if (allInputsFilled && !parsedArgs.error)
 			try {
 				return encodeFunctionData({
-					abi: fnAbi,
-					functionName,
+					abi: bound.abi,
+					functionName: bound.functionName,
 					args: parsedArgs.args,
 				})
 			} catch {
 				// Fall through to the selector.
 			}
 		return selector as Hex
-	}, [allInputsFilled, parsedArgs, fnAbi, functionName, selector])
+	}, [allInputsFilled, parsedArgs, bound, selector])
 
 	const { linkNotifying, handleCopyPermalink } = useCopyPermalink({
 		fragment: fnId,
@@ -282,8 +282,8 @@ function WriteContractFunction(props: {
 							onClick={() =>
 								writeContract.mutate({
 									address: props.address,
-									abi: fnAbi,
-									functionName,
+									abi: bound.abi,
+									functionName: bound.functionName,
 									args: parsedArgs.args,
 									value: isPayable
 										? nativeValue
