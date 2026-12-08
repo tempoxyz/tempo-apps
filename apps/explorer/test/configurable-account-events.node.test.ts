@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+import { encodeAbiParameters, encodeEventTopics } from 'viem'
+import { Abis } from '#lib/abis'
+import { mockLog } from '#lib/demo'
+import { parseKnownEvent } from '#lib/domain/known-events'
+
+const account = '0xb87e305ed30299dd2d5059b69fb2b6e12726f088'
+const alice = '0xeb10ba0c02728206286f1a3607bcd3198c420670'
+const bob = '0x405fa5610a91619a155d94cc107fac818fb756b1'
+const owners = [
+	{ owner: alice, weight: 2 },
+	{ owner: bob, weight: 1 },
+] as const
+const ownersParam = {
+	type: 'tuple[]',
+	components: [
+		{ type: 'address', name: 'owner' },
+		{ type: 'uint8', name: 'weight' },
+	],
+} as const
+const salt = `0x${'11'.repeat(32)}` as const
+
+describe('configurable account events', () => {
+	it('describes an upgrade with its threshold and weighted signers', () => {
+		const log = mockLog({
+			address: '0xaacc000000000000000000000000000000000000',
+			topics: encodeEventTopics({
+				abi: Abis.configurableAccount,
+				eventName: 'AccountUpgraded',
+				args: { account, commitment: `0x${'22'.repeat(32)}` },
+			}),
+			data: encodeAbiParameters(
+				[{ type: 'bytes32' }, { type: 'uint8' }, ownersParam],
+				[salt, 2, owners],
+			),
+		})
+		expect(parseKnownEvent(log)).toMatchObject({
+			type: 'account upgraded',
+			parts: [
+				{ type: 'action', value: 'Upgrade to Configurable Account' },
+				{ type: 'account' },
+			],
+			note: [
+				['Threshold', { type: 'number', value: 2 }],
+				['Signer (weight 2)', { type: 'account' }],
+				['Signer (weight 1)', { type: 'account' }],
+			],
+		})
+	})
+
+	it('describes a signer update with its version', () => {
+		const log = mockLog({
+			address: '0xaacc000000000000000000000000000000000000',
+			topics: encodeEventTopics({
+				abi: Abis.configurableAccount,
+				eventName: 'ConfigurableAccountConfigUpdated',
+				args: { account },
+			}),
+			data: encodeAbiParameters(
+				[
+					{ type: 'bytes32' },
+					{ type: 'uint64' },
+					{ type: 'uint8' },
+					ownersParam,
+				],
+				[salt, 2n, 1, owners],
+			),
+		})
+		expect(parseKnownEvent(log)).toMatchObject({
+			type: 'account config updated',
+			parts: [
+				{ type: 'action', value: 'Update Account Signers' },
+				{ type: 'account' },
+			],
+			note: [
+				['Version', { type: 'number', value: 2n }],
+				['Threshold', { type: 'number', value: 1 }],
+				['Signer (weight 2)', { type: 'account' }],
+				['Signer (weight 1)', { type: 'account' }],
+			],
+		})
+	})
+})
