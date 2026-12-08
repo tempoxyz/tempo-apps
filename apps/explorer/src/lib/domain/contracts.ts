@@ -591,14 +591,32 @@ export function getFunctionSelector(fn: AbiFunction): string {
 	return '0x00000000'
 }
 
+const sharedSelectors = new WeakMap<Abi, Set<string>>()
+
+/** Selectors that more than one named function in `abi` hashes to. */
+function getSharedSelectors(abi: Abi): Set<string> {
+	const cached = sharedSelectors.get(abi)
+	if (cached) return cached
+	const seen = new Set<string>()
+	const shared = new Set<string>()
+	for (const item of abi) {
+		if (item.type !== 'function' || !item.name) continue
+		const selector = toFunctionSelector(item)
+		if (seen.has(selector)) shared.add(selector)
+		seen.add(selector)
+	}
+	sharedSelectors.set(abi, shared)
+	return shared
+}
+
 /**
  * The ABI and function name that make viem call exactly `fn`. A named function
- * is bound to an ABI whose only function is `fn`, looked up by its selector,
- * so neither a same-name overload nor a colliding selector can be picked from
- * the arguments' JavaScript types; every error and event in `abi` stays, so
- * reverts still decode. Unnamed (bytecode-inferred) functions get a one-entry
- * ABI named by their selector, which viem encodes only when it is the ABI's
- * sole entry.
+ * is looked up by its selector, so a same-name overload is never picked from
+ * the arguments' JavaScript types, and the shared `abi` keeps every error for
+ * decoding reverts. Only when another function in `abi` hashes to the same
+ * selector does `fn` get its own ABI, holding `fn` and the non-function
+ * entries. Unnamed (bytecode-inferred) functions get a one-entry ABI named by
+ * their selector, which viem encodes only when it is the ABI's sole entry.
  */
 export function bindFunction(
 	fn: AbiFunction,
@@ -608,9 +626,12 @@ export function bindFunction(
 		const selector = getFunctionSelector(fn)
 		return { abi: [{ ...fn, name: selector }], functionName: selector }
 	}
+	const selector = toFunctionSelector(fn)
+	if (!getSharedSelectors(abi).has(selector))
+		return { abi, functionName: selector }
 	return {
 		abi: [fn, ...abi.filter((item) => item.type !== 'function')],
-		functionName: toFunctionSelector(fn),
+		functionName: selector,
 	}
 }
 

@@ -363,6 +363,11 @@ describe('bindFunction', () => {
 		)
 	})
 
+	it('shares the contract ABI when the selector is unique', () => {
+		const [status] = getReadFunctions(abi).filter((fn) => fn.name === 'status')
+		expect(bindFunction(status as AbiFunction, abi).abi).toBe(abi)
+	})
+
 	it('binds only the selected entry when two functions share a selector', () => {
 		const colliding = parseAbi([
 			'function burn(uint256)',
