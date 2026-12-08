@@ -363,6 +363,30 @@ describe('bindFunction', () => {
 		)
 	})
 
+	it('binds only the selected entry when two functions share a selector', () => {
+		const colliding = parseAbi([
+			'function burn(uint256)',
+			'function collate_propagate_storage(bytes16)',
+			'error status(uint256 code)',
+		])
+		const [burn, collate] = colliding as readonly AbiFunction[]
+		expect(toFunctionSelector(burn as AbiFunction)).toBe(
+			toFunctionSelector(collate as AbiFunction),
+		)
+		for (const [fn, arg] of [
+			[burn, 5n],
+			[collate, `0x${'22'.repeat(16)}`],
+		] as const) {
+			const bound = bindFunction(fn as AbiFunction, colliding)
+			const fns = bound.abi.filter((item) => item.type === 'function')
+			expect(fns).toEqual([fn])
+			expect(bound.abi).toContainEqual(colliding[2])
+			expect(encodeFunctionData({ ...bound, args: [arg] } as never)).toBe(
+				encodeFunctionData({ abi: [fn as AbiFunction], args: [arg] } as never),
+			)
+		}
+	})
+
 	it('names unnamed functions by selector in a one-entry ABI', () => {
 		const fn = {
 			type: 'function',

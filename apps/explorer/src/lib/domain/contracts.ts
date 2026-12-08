@@ -593,11 +593,12 @@ export function getFunctionSelector(fn: AbiFunction): string {
 
 /**
  * The ABI and function name that make viem call exactly `fn`. A named function
- * is looked up by its selector, which viem matches only against function
- * entries, so a same-name overload is never re-resolved from the arguments'
- * JavaScript types and every custom error in `abi` still decodes reverts.
- * Unnamed (bytecode-inferred) functions get a one-entry ABI named by their
- * selector, which viem encodes only when it is the ABI's sole entry.
+ * is bound to an ABI whose only function is `fn`, looked up by its selector,
+ * so neither a same-name overload nor a colliding selector can be picked from
+ * the arguments' JavaScript types; every error and event in `abi` stays, so
+ * reverts still decode. Unnamed (bytecode-inferred) functions get a one-entry
+ * ABI named by their selector, which viem encodes only when it is the ABI's
+ * sole entry.
  */
 export function bindFunction(
 	fn: AbiFunction,
@@ -607,7 +608,10 @@ export function bindFunction(
 		const selector = getFunctionSelector(fn)
 		return { abi: [{ ...fn, name: selector }], functionName: selector }
 	}
-	return { abi, functionName: toFunctionSelector(fn) }
+	return {
+		abi: [fn, ...abi.filter((item) => item.type !== 'function')],
+		functionName: toFunctionSelector(fn),
+	}
 }
 
 /** A row key unique per signature, so a row remounts when its entry changes. */
