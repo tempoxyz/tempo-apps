@@ -67,6 +67,7 @@ export function ContractWriter(props: ContractWriter.Props) {
 				<WriteContractFunction
 					key={`${getFunctionSelector(fn)}-${key}`}
 					address={address}
+					abi={abi}
 					fn={fn}
 				/>
 			))}
@@ -100,10 +101,14 @@ function getMethodWithSelector(fn: AbiFunction): string {
 
 function WriteContractFunction(props: {
 	address: Address.Address
+	abi: Abi
 	fn: WriteFunction
 }) {
 	const { fn } = props
-	const fnAbi = React.useMemo(() => getFunctionAbi(fn), [fn])
+	const fnAbi = React.useMemo(
+		() => getFunctionAbi(fn, props.abi),
+		[fn, props.abi],
+	)
 	const functionName = fn.name || getFunctionSelector(fn)
 	// Arguments are kept by position and the native amount on its own, so no
 	// parameter name (`value`, empty, missing or repeated) can share a field

@@ -591,13 +591,19 @@ export function getFunctionSelector(fn: AbiFunction): string {
 }
 
 /**
- * A one-entry ABI bound to `fn`. Passing it (with `fn.name`, or the selector
- * for unnamed functions, as the function name) makes viem encode and decode
- * exactly this overload instead of re-resolving a same-name sibling from the
- * arguments' JavaScript types.
+ * An ABI bound to `fn`: its one function entry plus the contract's errors.
+ * Passing it (with `fn.name` as the function name) makes viem encode and
+ * decode exactly this overload instead of re-resolving a same-name sibling from
+ * the arguments' JavaScript types, while custom-error reverts still decode by
+ * name. Unnamed functions get only their entry, named by selector: viem
+ * encodes a selector name only when it is the ABI's sole entry.
  */
-export function getFunctionAbi(fn: AbiFunction): Abi {
-	return [{ ...fn, name: fn.name || getFunctionSelector(fn) }]
+export function getFunctionAbi(fn: AbiFunction, abi: Abi = []): Abi {
+	if (!fn.name) return [{ ...fn, name: getFunctionSelector(fn) }]
+	return [
+		fn,
+		...abi.filter((item) => item.type === 'error' && item.name !== fn.name),
+	]
 }
 
 /**

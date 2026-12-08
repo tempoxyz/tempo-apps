@@ -188,8 +188,9 @@ export function ContractReader(props: {
 			{/* Functions without inputs - show as static values */}
 			{noInputFunctions.map((fn) => (
 				<StaticReadFunction
-					key={`${fn.name}-${fn.inputs?.length ?? 0}-${address}`}
+					key={`${getFunctionSelector(fn)}-${address}`}
 					address={address}
+					abi={abi}
 					fn={fn}
 				/>
 			))}
@@ -199,6 +200,7 @@ export function ContractReader(props: {
 				<DynamicReadFunction
 					key={`${getFunctionSelector(fn)}-${key}`}
 					address={address}
+					abi={abi}
 					fn={fn}
 				/>
 			))}
@@ -248,9 +250,10 @@ function ReadResult(props: { className?: string; value: string }) {
 
 function StaticReadFunction(props: {
 	address: Address.Address
+	abi: Abi
 	fn: ReadFunction
 }) {
-	const { address, fn } = props
+	const { address, abi, fn } = props
 	const { copy, notifying: copyNotifying } = useCopy({ timeout: 2_000 })
 
 	const [mounted, setMounted] = React.useState(false)
@@ -262,7 +265,7 @@ function StaticReadFunction(props: {
 
 	const hasOutputs = Array.isArray(fn.outputs) && fn.outputs.length > 0
 
-	const effectiveAbi = React.useMemo(() => getFunctionAbi(fn), [fn])
+	const effectiveAbi = React.useMemo(() => getFunctionAbi(fn, abi), [fn, abi])
 
 	const {
 		data: typedResult,
@@ -275,6 +278,8 @@ function StaticReadFunction(props: {
 		abi: effectiveAbi,
 		functionName: fnId,
 		args: [],
+		// wagmi leaves `abi` out of the query key; keep overloads apart.
+		scopeKey: selector,
 		query: { enabled: mounted && hasOutputs },
 	})
 
@@ -417,9 +422,10 @@ function StaticReadFunction(props: {
 
 function DynamicReadFunction(props: {
 	address: Address.Address
+	abi: Abi
 	fn: ReadFunction
 }) {
-	const { address, fn } = props
+	const { address, abi, fn } = props
 	const [inputs, setInputs] = React.useState<Record<string, string>>({})
 	const { copy, notifying: copyNotifying } = useCopy({ timeout: 2_000 })
 
@@ -462,7 +468,7 @@ function DynamicReadFunction(props: {
 
 	const hasOutputs = Array.isArray(fn.outputs) && fn.outputs.length > 0
 
-	const effectiveAbi = React.useMemo(() => getFunctionAbi(fn), [fn])
+	const effectiveAbi = React.useMemo(() => getFunctionAbi(fn, abi), [fn, abi])
 
 	const {
 		data: typedResult,
@@ -474,6 +480,8 @@ function DynamicReadFunction(props: {
 		abi: effectiveAbi,
 		functionName: fnId,
 		args: parsedArgs.args,
+		// wagmi leaves `abi` out of the query key; keep overloads apart.
+		scopeKey: selector,
 		query: {
 			enabled: allInputsFilled && !parsedArgs.error && hasOutputs,
 		},

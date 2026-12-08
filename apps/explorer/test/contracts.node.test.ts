@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loaders } from '@shazow/whatsabi'
 import {
 	decodeAbiParameters,
+	decodeErrorResult,
 	decodeFunctionData,
+	encodeErrorResult,
 	encodeFunctionData,
 	encodeAbiParameters,
 	parseAbi,
@@ -348,7 +350,35 @@ describe('getFunctionAbi', () => {
 			outputs: [],
 			stateMutability: 'view',
 		} as unknown as AbiFunction
-		expect((getFunctionAbi(fn)[0] as AbiFunction).name).toBe('0x12345678')
+		const bound = getFunctionAbi(fn, parseAbi(['error Unauthorized()']))
+		expect(bound).toHaveLength(1)
+		expect((bound[0] as AbiFunction).name).toBe('0x12345678')
+		expect(encodeFunctionData({ abi: bound, functionName: '0x12345678' })).toBe(
+			'0x12345678',
+		)
+	})
+
+	it('keeps the contract errors so reverts decode by name', () => {
+		const withErrors = parseAbi([
+			'function label(uint64) pure returns (string)',
+			'function label(uint128) pure returns (string)',
+			'error Unauthorized(address caller)',
+		])
+		const [label64] = getReadFunctions(withErrors)
+		const bound = getFunctionAbi(label64 as AbiFunction, withErrors)
+		expect(bound.filter((item) => item.type === 'function')).toHaveLength(1)
+		const caller = '0x0000000000000000000000000000000000000001'
+		const revert = encodeErrorResult({
+			abi: withErrors,
+			errorName: 'Unauthorized',
+			args: [caller],
+		})
+		const decoded = decodeErrorResult({ abi: bound, data: revert })
+		expect(decoded.errorName).toBe('Unauthorized')
+		expect(decoded.args).toEqual([caller])
+		expect(
+			encodeFunctionData({ abi: bound, functionName: 'label', args: [5n] }),
+		).toMatch(new RegExp(`^${toFunctionSelector(label64 as AbiFunction)}`))
 	})
 })
 
