@@ -591,6 +591,16 @@ export function getFunctionSelector(fn: AbiFunction): string {
 }
 
 /**
+ * A one-entry ABI bound to `fn`. Passing it (with `fn.name`, or the selector
+ * for unnamed functions, as the function name) makes viem encode and decode
+ * exactly this overload instead of re-resolving a same-name sibling from the
+ * arguments' JavaScript types.
+ */
+export function getFunctionAbi(fn: AbiFunction): Abi {
+	return [{ ...fn, name: fn.name || getFunctionSelector(fn) }]
+}
+
+/**
  * Common read function name patterns.
  * Used to include functions that are likely read-only even if marked as 'nonpayable'.
  */

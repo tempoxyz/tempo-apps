@@ -9,6 +9,7 @@ import { cx } from '#lib/css'
 import { ellipsis } from '#lib/chars'
 import {
 	formatOutputValue,
+	getFunctionAbi,
 	getFunctionSelector,
 	getInputFunctions,
 	getInputType,
@@ -189,7 +190,6 @@ export function ContractReader(props: {
 				<StaticReadFunction
 					key={`${fn.name}-${fn.inputs?.length ?? 0}-${address}`}
 					address={address}
-					abi={abi}
 					fn={fn}
 				/>
 			))}
@@ -197,9 +197,8 @@ export function ContractReader(props: {
 			{/* Functions with inputs - show as expandable forms */}
 			{inputFunctions.map((fn) => (
 				<DynamicReadFunction
-					key={`${fn.name}-${key}-${fn.inputs?.length}`}
+					key={`${getFunctionSelector(fn)}-${key}`}
 					address={address}
-					abi={abi}
 					fn={fn}
 				/>
 			))}
@@ -249,10 +248,9 @@ function ReadResult(props: { className?: string; value: string }) {
 
 function StaticReadFunction(props: {
 	address: Address.Address
-	abi: Abi
 	fn: ReadFunction
 }) {
-	const { address, abi, fn } = props
+	const { address, fn } = props
 	const { copy, notifying: copyNotifying } = useCopy({ timeout: 2_000 })
 
 	const [mounted, setMounted] = React.useState(false)
@@ -264,12 +262,7 @@ function StaticReadFunction(props: {
 
 	const hasOutputs = Array.isArray(fn.outputs) && fn.outputs.length > 0
 
-	// For unnamed functions (selector-only), create an ABI with the selector as name
-	// so viem can look up the function entry
-	const effectiveAbi = React.useMemo(
-		() => (fn.name ? abi : [{ ...fn, name: fnId }]),
-		[abi, fn, fnId],
-	)
+	const effectiveAbi = React.useMemo(() => getFunctionAbi(fn), [fn])
 
 	const {
 		data: typedResult,
@@ -424,10 +417,9 @@ function StaticReadFunction(props: {
 
 function DynamicReadFunction(props: {
 	address: Address.Address
-	abi: Abi
 	fn: ReadFunction
 }) {
-	const { address, abi, fn } = props
+	const { address, fn } = props
 	const [inputs, setInputs] = React.useState<Record<string, string>>({})
 	const { copy, notifying: copyNotifying } = useCopy({ timeout: 2_000 })
 
@@ -470,10 +462,7 @@ function DynamicReadFunction(props: {
 
 	const hasOutputs = Array.isArray(fn.outputs) && fn.outputs.length > 0
 
-	const effectiveAbi = React.useMemo(
-		() => (fn.name ? abi : [{ ...fn, name: fnId }]),
-		[abi, fn, fnId],
-	)
+	const effectiveAbi = React.useMemo(() => getFunctionAbi(fn), [fn])
 
 	const {
 		data: typedResult,

@@ -3,11 +3,14 @@ import { loaders } from '@shazow/whatsabi'
 import {
 	decodeAbiParameters,
 	decodeFunctionData,
+	encodeFunctionData,
 	encodeAbiParameters,
 	parseAbi,
 	parseAbiParameters,
 	toEventSelector,
+	toFunctionSelector,
 	type Abi,
+	type AbiFunction,
 } from 'viem'
 import { Addresses } from 'viem/tempo'
 import {
@@ -18,6 +21,7 @@ import {
 } from '#lib/abis'
 import {
 	getAbiItem,
+	getFunctionAbi,
 	getContractAbi,
 	getContractInfo,
 	getReadFunctions,
@@ -289,6 +293,62 @@ describe('contract function classification', () => {
 				'setMinterAllowance',
 			])
 		}
+	})
+})
+
+describe('getFunctionAbi', () => {
+	const abi = parseAbi([
+		'function label(uint64) pure returns (string)',
+		'function label(uint128) pure returns (string)',
+		'function quota(uint256) pure returns (uint256)',
+		'function quota(uint8) pure returns (uint256)',
+		'function resolve(bytes32) pure returns (string)',
+		'function resolve(string) pure returns (string)',
+	])
+
+	it('encodes each same-name overload with its own selector', () => {
+		const reads = getReadFunctions(abi)
+		expect(reads).toHaveLength(6)
+		for (const fn of reads) {
+			const arg =
+				fn.inputs[0]?.type === 'string'
+					? 'alice'
+					: fn.inputs[0]?.type === 'bytes32'
+						? `0x${'11'.repeat(32)}`
+						: 5n
+			const data = encodeFunctionData({
+				abi: getFunctionAbi(fn),
+				functionName: fn.name,
+				args: [arg],
+			})
+			expect(data.slice(0, 10)).toBe(toFunctionSelector(fn))
+		}
+	})
+
+	it('accepts values only the selected overload can hold', () => {
+		const [quota256] = getReadFunctions(abi).filter(
+			(fn) => fn.name === 'quota' && fn.inputs[0]?.type === 'uint256',
+		)
+		const data = encodeFunctionData({
+			abi: getFunctionAbi(quota256 as AbiFunction),
+			functionName: 'quota',
+			args: [300n],
+		})
+		expect(data.slice(0, 10)).toBe(
+			toFunctionSelector('function quota(uint256)'),
+		)
+	})
+
+	it('names unnamed functions by selector', () => {
+		const fn = {
+			type: 'function',
+			name: '',
+			selector: '0x12345678',
+			inputs: [],
+			outputs: [],
+			stateMutability: 'view',
+		} as unknown as AbiFunction
+		expect((getFunctionAbi(fn)[0] as AbiFunction).name).toBe('0x12345678')
 	})
 })
 
