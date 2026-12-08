@@ -80,4 +80,20 @@ describe('configurable account events', () => {
 			],
 		})
 	})
+
+	it('ignores the same events from any other contract', () => {
+		const log = mockLog({
+			address: '0x1111111111111111111111111111111111111111',
+			topics: encodeEventTopics({
+				abi: Abis.configurableAccount,
+				eventName: 'AccountUpgraded',
+				args: { account, commitment: `0x${'22'.repeat(32)}` },
+			}),
+			data: encodeAbiParameters(
+				[{ type: 'bytes32' }, { type: 'uint8' }, ownersParam],
+				[salt, 2, owners],
+			),
+		})
+		expect(parseKnownEvent(log)?.type).not.toBe('account upgraded')
+	})
 })

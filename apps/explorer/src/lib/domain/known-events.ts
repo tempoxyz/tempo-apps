@@ -2161,6 +2161,9 @@ function createDetectors(
 			)
 				return null
 
+			if (!Address.isEqual(event.address, Addresses.configurableAccount))
+				return null
+
 			const owners = args.owners as readonly {
 				owner: Address.Address
 				weight: number
