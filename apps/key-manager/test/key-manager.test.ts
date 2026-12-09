@@ -328,6 +328,13 @@ function rows(key: string, query: string) {
 	)
 }
 
+function tables(key: string) {
+	return rows(
+		key,
+		"SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\'",
+	)
+}
+
 describe('used challenges', () => {
 	test('another credential can sign in over a caller challenge one credential used', async () => {
 		const passkey = createPasskey()
@@ -364,6 +371,12 @@ describe('used challenges', () => {
 		const challenge = Hex.random(32)
 		const key = `challenge:${challenge}`
 		await loginOptions({ challenge })
+		const plan = await rows(
+			key,
+			'EXPLAIN QUERY PLAN DELETE FROM pending_challenges WHERE expires_at <= 0',
+		)
+		expect(JSON.stringify(plan)).toContain('pending_challenges_expires_at')
+
 		await runInDurableObject(coordinatorFor(key), (_, state) => {
 			state.storage.sql.exec(
 				'UPDATE pending_challenges SET expires_at = ?',
@@ -371,13 +384,40 @@ describe('used challenges', () => {
 			)
 		})
 		expect(await runDurableObjectAlarm(coordinatorFor(key))).toBe(true)
-		expect(await rows(key, 'SELECT key FROM pending_challenges')).toEqual([])
+		// Nothing was used or registered, so the object keeps no tables.
+		expect(await tables(key)).toEqual([])
+	})
 
-		const plan = await rows(
-			key,
-			'EXPLAIN QUERY PLAN DELETE FROM pending_challenges WHERE expires_at <= 0',
+	test('a login answering a challenge that was never issued stores nothing', async () => {
+		const passkey = createPasskey()
+		expect((await register(passkey)).status).toBe(200)
+		const challenge = Hex.random(32)
+		const response = await post('/login', passkey.assert(challenge))
+		expect(response.status).toBe(400)
+		expect(await tables(`challenge:${challenge}`)).toEqual([])
+	})
+
+	test('the alarm keeps an object holding a used challenge', async () => {
+		const passkey = createPasskey()
+		expect((await register(passkey)).status).toBe(200)
+		const challenge = Hex.random(32)
+		const key = `challenge:${challenge}`
+		await loginOptions({ challenge })
+		const assertion = passkey.assert(challenge)
+		expect((await post('/login', assertion)).status).toBe(200)
+		await loginOptions({ challenge })
+		await runInDurableObject(coordinatorFor(key), (_, state) => {
+			state.storage.sql.exec(
+				'UPDATE pending_challenges SET expires_at = ?',
+				Date.now() - 1,
+			)
+		})
+		expect(await runDurableObjectAlarm(coordinatorFor(key))).toBe(true)
+		expect(await rows(key, 'SELECT digest FROM used_challenges')).toHaveLength(
+			1,
 		)
-		expect(JSON.stringify(plan)).toContain('pending_challenges_expires_at')
+		await loginOptions({ challenge })
+		expect((await post('/login', assertion)).status).toBe(400)
 	})
 })
 
@@ -408,6 +448,25 @@ describe('claims', () => {
 			expect(await instance.consume(key, 'a', first as string)).toBe(false)
 			expect(await instance.consume(key, 'a', second as string)).toBe(true)
 		})
+	})
+
+	test('a call missing an argument fails instead of claiming or using a challenge', async () => {
+		const challenge = Hex.random(32)
+		const key = `challenge:${challenge}`
+		await loginOptions({ challenge })
+		await runInDurableObject(coordinatorFor(key), async (instance) => {
+			// Calls as made by a Worker deployed before these arguments.
+			const legacy = instance as unknown as {
+				claim: (key: string) => Promise<string | null>
+				consume: (key: string) => Promise<boolean>
+			}
+			await expect(legacy.claim(key)).rejects.toThrow('Missing credential')
+			await expect(legacy.consume(key)).rejects.toThrow('Missing credential')
+		})
+		expect(await rows(key, 'SELECT claim FROM pending_challenges')).toEqual([
+			{ claim: null },
+		])
+		expect(await coordinatorFor(key).claim(key, 'a')).not.toBeNull()
 	})
 
 	test('a credential claim whose registration never finished lapses', async () => {

@@ -39,9 +39,26 @@ type CredentialRow = {
  *   of an ID wins.
  */
 export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
-	constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
-		super(ctx, env)
-		const { sql } = ctx.storage
+	/**
+	 * Whether this object's tables exist. They are created by the first call
+	 * that stores something, so a request that only finds nothing (such as a
+	 * login answering a challenge that was never issued) leaves no state.
+	 */
+	private ready: boolean | undefined
+
+	private hasSchema(): boolean {
+		this.ready ??=
+			this.ctx.storage.sql
+				.exec(
+					"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pending_challenges'",
+				)
+				.toArray().length > 0
+		return this.ready
+	}
+
+	private schema(): void {
+		if (this.hasSchema()) return
+		const { sql } = this.ctx.storage
 		sql.exec(
 			'CREATE TABLE IF NOT EXISTS pending_challenges (key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at INTEGER NOT NULL, claim TEXT, claimed_until INTEGER)',
 		)
@@ -54,9 +71,11 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 		sql.exec(
 			'CREATE TABLE IF NOT EXISTS credential_claims (key TEXT PRIMARY KEY, registered INTEGER NOT NULL, claim TEXT, claimed_until INTEGER)',
 		)
+		this.ready = true
 	}
 
 	private pending(key: string): PendingRow | undefined {
+		if (!this.hasSchema()) return undefined
 		return this.ctx.storage.sql
 			.exec<PendingRow>(
 				'SELECT value, expires_at, claim, claimed_until FROM pending_challenges WHERE key = ?',
@@ -66,6 +85,7 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 	}
 
 	private isUsed(key: string, credential: string): boolean {
+		if (!this.hasSchema()) return false
 		const digests = [digest(key, credential), digest(key, anyCredential)]
 		return (
 			this.ctx.storage.sql
@@ -86,6 +106,7 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 		const now = Date.now()
 		const row = this.pending(key)
 		if (row && isHeld(row, now)) return false
+		this.schema()
 		const expiresAt = now + ttl * 1_000
 		this.ctx.storage.sql.exec(
 			'INSERT OR REPLACE INTO pending_challenges (key, value, expires_at, claim, claimed_until) VALUES (?, ?, ?, NULL, NULL)',
@@ -111,6 +132,7 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 	 * `credential`.
 	 */
 	async claim(key: string, credential: string): Promise<string | null> {
+		assertStrings({ key, credential })
 		const now = Date.now()
 		const row = this.pending(key)
 		if (!row || row.expires_at <= now || isHeld(row, now)) return null
@@ -129,6 +151,8 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 
 	/** Gives up a claim after its request failed. */
 	async release(key: string, claim: string): Promise<void> {
+		assertStrings({ key, claim })
+		if (!this.hasSchema()) return
 		this.ctx.storage.sql.exec(
 			'UPDATE pending_challenges SET claim = NULL, claimed_until = NULL WHERE key = ? AND claim = ?',
 			key,
@@ -145,6 +169,7 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 		credential: string,
 		claim: string,
 	): Promise<boolean> {
+		assertStrings({ key, credential, claim })
 		return this.ctx.storage.transactionSync(() => {
 			if (this.pending(key)?.claim !== claim) return false
 			this.ctx.storage.sql.exec(
@@ -161,6 +186,7 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 
 	/** Records a challenge used before digests were kept per credential. */
 	async markUsed(key: string): Promise<void> {
+		this.schema()
 		this.ctx.storage.sql.exec(
 			'INSERT OR IGNORE INTO used_challenges (digest) VALUES (?)',
 			digest(key, anyCredential),
@@ -173,14 +199,17 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 	 */
 	async claimCredential(key: string): Promise<string | null> {
 		const now = Date.now()
-		const row = this.ctx.storage.sql
-			.exec<CredentialRow>(
-				'SELECT registered, claim, claimed_until FROM credential_claims WHERE key = ?',
-				key,
-			)
-			.toArray()[0]
+		const row = this.hasSchema()
+			? this.ctx.storage.sql
+					.exec<CredentialRow>(
+						'SELECT registered, claim, claimed_until FROM credential_claims WHERE key = ?',
+						key,
+					)
+					.toArray()[0]
+			: undefined
 		if (row?.registered) return null
 		if (row && isHeld(row, now)) return null
+		this.schema()
 		const claim = crypto.randomUUID()
 		this.ctx.storage.sql.exec(
 			'INSERT OR REPLACE INTO credential_claims (key, registered, claim, claimed_until) VALUES (?, 0, ?, ?)',
@@ -202,6 +231,7 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 	 * `claim` no longer holds it.
 	 */
 	async confirmCredential(key: string, claim: string): Promise<boolean> {
+		if (!this.hasSchema()) return false
 		return (
 			this.ctx.storage.sql.exec(
 				'UPDATE credential_claims SET registered = 1, claim = NULL, claimed_until = NULL WHERE key = ? AND claim = ?',
@@ -213,6 +243,7 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 
 	/** Gives up a credential claim after its registration failed. */
 	async releaseCredential(key: string, claim: string): Promise<void> {
+		if (!this.hasSchema()) return
 		this.ctx.storage.sql.exec(
 			'DELETE FROM credential_claims WHERE key = ? AND claim = ? AND registered = 0',
 			key,
@@ -226,6 +257,7 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 	 * never wrote its credential can be registered.
 	 */
 	async importCredential(key: string): Promise<void> {
+		this.schema()
 		this.ctx.storage.sql.exec(
 			"INSERT OR IGNORE INTO credential_claims (key, registered, claim, claimed_until) VALUES (?, 0, 'legacy', 0)",
 			key,
@@ -234,6 +266,7 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 
 	/** Forgets a credential ID whose credential was deleted. */
 	async forgetCredential(key: string): Promise<void> {
+		if (!this.hasSchema()) return
 		this.ctx.storage.sql.exec(
 			'DELETE FROM credential_claims WHERE key = ?',
 			key,
@@ -292,8 +325,12 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 		if (alarm === null || alarm > at) await this.ctx.storage.setAlarm(at)
 	}
 
-	/** Drops challenges that expired and aren't held by a request. */
+	/**
+	 * Drops challenges that expired and aren't held by a request, and the
+	 * object's storage once nothing is left in it.
+	 */
 	async alarm(): Promise<void> {
+		if (!this.hasSchema()) return
 		const now = Date.now()
 		const { sql } = this.ctx.storage
 		sql.exec(
@@ -306,8 +343,26 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 				'SELECT MIN(MAX(expires_at, COALESCE(claimed_until, 0))) AS at FROM pending_challenges',
 			)
 			.toArray()
-		if (next?.at) await this.ctx.storage.setAlarm(next.at)
+		if (next?.at) return this.ctx.storage.setAlarm(next.at)
+		const [kept] = sql
+			.exec<{ count: number }>(
+				'SELECT (SELECT COUNT(*) FROM used_challenges) + (SELECT COUNT(*) FROM credential_claims) AS count',
+			)
+			.toArray()
+		if (kept?.count) return
+		await this.ctx.storage.deleteAll()
+		this.ready = false
 	}
+}
+
+/**
+ * Rejects a call missing an argument, such as one from a Worker deployed
+ * before this object's methods took them, so it fails instead of
+ * succeeding without the check that argument is for.
+ */
+function assertStrings(args: Record<string, unknown>): void {
+	for (const [name, value] of Object.entries(args))
+		if (typeof value !== 'string') throw new TypeError(`Missing ${name}`)
 }
 
 function isHeld(
