@@ -4,6 +4,9 @@ import { Bytes, Hash, type Hex } from 'ox'
 /** How long one `/login` or `/register` request may hold a claim, in seconds. */
 export const claimTtl = 60
 
+/** Most rows one `drainLegacy` call moves, so each call's fan-out stays bounded. */
+export const drainBatch = 100
+
 /** Marks a challenge as used for every credential (legacy rows). */
 const anyCredential = '*'
 
@@ -190,12 +193,17 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 		return claim
 	}
 
-	/** Marks a claimed credential ID as registered. */
-	async confirmCredential(key: string, claim: string): Promise<void> {
-		this.ctx.storage.sql.exec(
-			'UPDATE credential_claims SET registered = 1, claim = NULL, claimed_until = NULL WHERE key = ? AND claim = ?',
-			key,
-			claim,
+	/**
+	 * Marks a claimed credential ID as registered. Returns `false` when
+	 * `claim` no longer holds it.
+	 */
+	async confirmCredential(key: string, claim: string): Promise<boolean> {
+		return (
+			this.ctx.storage.sql.exec(
+				'UPDATE credential_claims SET registered = 1, claim = NULL, claimed_until = NULL WHERE key = ? AND claim = ?',
+				key,
+				claim,
+			).rowsWritten > 0
 		)
 	}
 
@@ -208,10 +216,14 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 		)
 	}
 
-	/** Records a credential ID registered before it had its own object. */
+	/**
+	 * Records a credential ID claimed before it had its own object, as a
+	 * lapsed claim: the next claim checks KV, so an ID whose registration
+	 * never wrote its credential can be registered.
+	 */
 	async importCredential(key: string): Promise<void> {
 		this.ctx.storage.sql.exec(
-			'INSERT OR REPLACE INTO credential_claims (key, registered, claim, claimed_until) VALUES (?, 1, NULL, NULL)',
+			"INSERT OR IGNORE INTO credential_claims (key, registered, claim, claimed_until) VALUES (?, 0, 'legacy', 0)",
 			key,
 		)
 	}
@@ -226,12 +238,14 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 
 	/**
 	 * Moves state kept by the single object that served every key before
-	 * objects were named per key: used challenges and registered credential
-	 * IDs go to their own objects. Pending challenges are dropped. Does
-	 * nothing once moved, or on any other object.
+	 * objects were named per key: used challenges and claimed credential IDs
+	 * go to their own objects. Pending challenges are dropped. Moves at most
+	 * `drainBatch` rows per call and deletes each batch once moved, so a
+	 * failed call keeps the progress before it. Returns `true` once nothing
+	 * is left to move (always, on any other object).
 	 */
-	async drainLegacy(): Promise<void> {
-		await this.ctx.blockConcurrencyWhile(async () => {
+	async drainLegacy(): Promise<boolean> {
+		return this.ctx.blockConcurrencyWhile(async () => {
 			const { sql } = this.ctx.storage
 			const tables = sql
 				.exec<{ name: string }>(
@@ -241,24 +255,31 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 				.map((table) => table.name)
 			const object = (key: string) =>
 				this.env.KEY_COORDINATOR.get(this.env.KEY_COORDINATOR.idFromName(key))
-			if (tables.includes('challenges')) {
-				const used = sql
-					.exec<{ key: string }>(
-						"SELECT key FROM challenges WHERE state = 'used'",
-					)
+			const legacy = [
+				{
+					table: 'challenges',
+					select: "SELECT key FROM challenges WHERE state = 'used' LIMIT ?",
+					move: (key: string) => object(key).markUsed(key),
+				},
+				{
+					table: 'credentials',
+					select: 'SELECT key FROM credentials LIMIT ?',
+					move: (key: string) => object(key).importCredential(key),
+				},
+			] as const
+			for (const { table, select, move } of legacy) {
+				if (!tables.includes(table)) continue
+				const keys = sql
+					.exec<{ key: string }>(select, drainBatch)
 					.toArray()
-				await Promise.all(used.map(({ key }) => object(key).markUsed(key)))
-				sql.exec('DROP TABLE challenges')
+					.map(({ key }) => key)
+				await Promise.all(keys.map(move))
+				for (const key of keys)
+					sql.exec(`DELETE FROM ${table} WHERE key = ?`, key)
+				if (keys.length === drainBatch) return false
+				sql.exec(`DROP TABLE ${table}`)
 			}
-			if (tables.includes('credentials')) {
-				const credentials = sql
-					.exec<{ key: string }>('SELECT key FROM credentials')
-					.toArray()
-				await Promise.all(
-					credentials.map(({ key }) => object(key).importCredential(key)),
-				)
-				sql.exec('DROP TABLE credentials')
-			}
+			return true
 		})
 	}
 

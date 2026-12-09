@@ -7,6 +7,7 @@ import { env } from 'cloudflare:workers'
 import { Base64, Bytes, Hash, Hex, P256, PublicKey, Signature } from 'ox'
 import { Authenticator } from 'ox/webauthn'
 import { describe, expect, test } from 'vitest'
+import { drainBatch } from '../src/coordinator'
 import { createHandler } from '../src/handler'
 
 const origin = 'https://tempo.xyz'
@@ -396,6 +397,69 @@ describe('claims', () => {
 		expect((await register(passkey)).status).toBe(200)
 	})
 
+	test('a registration whose claim lapsed and was taken while writing fails', async () => {
+		const passkey = createPasskey()
+		const key = `credential:${passkey.id}`
+		const namespace = env.KEY_STORE
+		let taken: string | null = null
+		const slow = {
+			delete: namespace.delete.bind(namespace),
+			get: namespace.get.bind(namespace),
+			async put(...args: Parameters<KVNamespace['put']>) {
+				if (args[0] === key) {
+					await lapseClaims(key)
+					taken = await coordinatorFor(key).claimCredential(key)
+				}
+				return namespace.put(...args)
+			},
+		} as unknown as KVNamespace
+		const handler = createHandler({ ...env, KEY_STORE: slow })
+		const { options } = (await (
+			await handler.fetch(request('/register/options', { name: 'a@tempo.xyz' }))
+		).json()) as { options: { publicKey: { challenge: Hex.Hex } } }
+		const response = await handler.fetch(
+			request('/register', passkey.attest(challengeOf(options))),
+		)
+		expect(response.status).toBe(400)
+		expect(await response.json()).toEqual({
+			error: 'Credential already exists',
+		})
+		expect(taken).not.toBeNull()
+		expect(
+			await rows(key, 'SELECT registered, claim FROM credential_claims'),
+		).toEqual([{ registered: 0, claim: taken }])
+	})
+
+	test('a credential write past its deadline fails and keeps the claim', async () => {
+		const passkey = createPasskey()
+		const key = `credential:${passkey.id}`
+		const namespace = env.KEY_STORE
+		const hung = {
+			delete: namespace.delete.bind(namespace),
+			get: namespace.get.bind(namespace),
+			put: (...args: Parameters<KVNamespace['put']>) =>
+				args[0] === key ? new Promise(() => {}) : namespace.put(...args),
+		} as unknown as KVNamespace
+		const handler = createHandler(
+			{ ...env, KEY_STORE: hung },
+			{ writeTimeout: 50 },
+		)
+		const { options } = (await (
+			await handler.fetch(request('/register/options', { name: 'a@tempo.xyz' }))
+		).json()) as { options: { publicKey: { challenge: Hex.Hex } } }
+		const response = await handler
+			.fetch(request('/register', passkey.attest(challengeOf(options))))
+			.catch(() => undefined)
+		expect(response?.ok).not.toBe(true)
+		const [claim] = await rows(
+			key,
+			'SELECT registered, claim, claimed_until FROM credential_claims',
+		)
+		expect(claim?.registered).toBe(0)
+		expect(claim?.claim).not.toBeNull()
+		expect(claim?.claimed_until as number).toBeGreaterThan(Date.now())
+	})
+
 	test('a lapsed credential claim whose credential was written stays registered', async () => {
 		const key = `credential:${createPasskey().id}`
 		const stub = coordinatorFor(key)
@@ -446,6 +510,7 @@ describe('state from the single shared object', () => {
 				credential,
 			)
 		})
+		await env.KEY_STORE.put(credential, JSON.stringify({ publicKey: '0x' }))
 
 		const handler = createHandler(env)
 		const options = await handler.fetch(
@@ -466,5 +531,72 @@ describe('state from the single shared object', () => {
 		expect(await coordinatorFor(credential).claimCredential(credential)).toBe(
 			null,
 		)
+	})
+
+	test('a credential ID whose registration never wrote its credential can be registered', async () => {
+		const passkey = createPasskey()
+		const credential = `credential:${passkey.id}`
+		await runInDurableObject(coordinatorFor('default'), (_, state) => {
+			state.storage.sql.exec('CREATE TABLE credentials (key TEXT PRIMARY KEY)')
+			state.storage.sql.exec(
+				'INSERT INTO credentials (key) VALUES (?)',
+				credential,
+			)
+		})
+		const handler = createHandler(env)
+		const { options } = (await (
+			await handler.fetch(request('/register/options', { name: 'a@tempo.xyz' }))
+		).json()) as { options: { publicKey: { challenge: Hex.Hex } } }
+		const response = await handler.fetch(
+			request('/register', passkey.attest(challengeOf(options))),
+		)
+		expect(response.status).toBe(200)
+	})
+
+	test('moves in bounded batches and keeps each batch moved', async () => {
+		const count = drainBatch * 2 + 5
+		const challenges = Array.from(
+			{ length: count },
+			() => `challenge:${Hex.random(32)}`,
+		)
+		const legacy = coordinatorFor('default')
+		await runInDurableObject(legacy, (_, state) => {
+			state.storage.sql.exec(
+				'CREATE TABLE challenges (key TEXT PRIMARY KEY, state TEXT NOT NULL, value TEXT, expires_at INTEGER)',
+			)
+			for (const key of challenges)
+				state.storage.sql.exec(
+					"INSERT INTO challenges (key, state) VALUES (?, 'used')",
+					key,
+				)
+		})
+
+		expect(await legacy.drainLegacy()).toBe(false)
+		expect(await rows('default', 'SELECT key FROM challenges')).toHaveLength(
+			count - drainBatch,
+		)
+
+		const passkey = createPasskey()
+		const handler = createHandler(env)
+		const { options } = (await (
+			await handler.fetch(request('/register/options', { name: 'a@tempo.xyz' }))
+		).json()) as { options: { publicKey: { challenge: Hex.Hex } } }
+		expect(
+			(
+				await handler.fetch(
+					request('/register', passkey.attest(challengeOf(options))),
+				)
+			).status,
+		).toBe(200)
+		expect(
+			await rows(
+				'default',
+				"SELECT name FROM sqlite_master WHERE name = 'challenges'",
+			),
+		).toEqual([])
+		for (const key of challenges.slice(-3))
+			expect(
+				await rows(key, 'SELECT digest FROM used_challenges'),
+			).toHaveLength(1)
 	})
 })

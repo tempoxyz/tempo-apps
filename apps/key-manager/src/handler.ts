@@ -1,6 +1,6 @@
 import { Handler, Kv } from 'accounts/server'
 import { Base64, Bytes, Hex } from 'ox'
-import type { KeyCoordinator } from './coordinator'
+import { claimTtl, type KeyCoordinator } from './coordinator'
 
 const challengePrefix = 'challenge:'
 const credentialPrefix = 'credential:'
@@ -22,7 +22,10 @@ type Coordinator = (key: string) => DurableObjectStub<KeyCoordinator>
  * response to a challenge is accepted once and a credential ID is
  * registered once.
  */
-export function createHandler(env: Cloudflare.Env): {
+export function createHandler(
+	env: Cloudflare.Env,
+	options: createKv.Options = {},
+): {
 	fetch: (request: Request) => Promise<Response>
 } {
 	const allowedOrigins = env.ALLOWED_ORIGINS.split(',')
@@ -34,24 +37,18 @@ export function createHandler(env: Cloudflare.Env): {
 	const coordinator: Coordinator = (key) =>
 		env.KEY_COORDINATOR.get(env.KEY_COORDINATOR.idFromName(key))
 
-	// State from before objects were named per key is moved out once per
-	// isolate, before any login or registration is accepted.
-	let drained: Promise<void> | undefined
-	const drainLegacy = () => {
-		drained ??= env.KEY_COORDINATOR.get(
-			env.KEY_COORDINATOR.idFromName('default'),
-		)
-			.drainLegacy()
-			.catch((error) => {
-				drained = undefined
-				throw error
-			})
-		return drained
+	// State from before objects were named per key is moved out before any
+	// login or registration is accepted. Only the finished drain is shared
+	// across requests: a request's RPC is tied to that request, so each one
+	// drains until it sees it done. Draining again is harmless.
+	let drained = false
+	const drainLegacy = async () => {
+		while (!drained) drained = await coordinator('default').drainLegacy()
 	}
 
 	const webAuthn = (ceremony?: Ceremony) =>
 		Handler.webAuthn({
-			kv: createKv(env.KEY_STORE, coordinator, ceremony),
+			kv: createKv(env.KEY_STORE, coordinator, ceremony, options),
 			origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
 			rpId: env.RP_ID,
 			ttl: { challenge: challengeTtl },
@@ -103,7 +100,9 @@ export function createKv(
 	namespace: KVNamespace,
 	coordinator: Coordinator,
 	ceremony?: Ceremony,
+	options: createKv.Options = {},
 ): Kv.Kv {
+	const { writeTimeout = (claimTtl * 1_000) / 2 } = options
 	const kv = Kv.cloudflare(namespace)
 	return Kv.from({
 		async get(key) {
@@ -139,20 +138,46 @@ export function createKv(
 			if ((await kv.get(key)) !== undefined) return false
 			const claim = await coordinator(key).claimCredential(key)
 			if (!claim) return false
-			try {
-				await kv.set(key, value, options)
-			} catch (error) {
-				await coordinator(key).releaseCredential(key, claim)
-				throw error
+			// KV has no compare-and-set, so the write is fenced by time: it
+			// must finish well inside the claim, or the registration fails
+			// and the claim lapses (the next claim finds a late write in KV).
+			let timer: ReturnType<typeof setTimeout> | undefined
+			const write = kv.set(key, value, options)
+			const written = await Promise.race([
+				write.then(() => true),
+				new Promise<false>((resolve) => {
+					timer = setTimeout(() => resolve(false), writeTimeout)
+				}),
+			])
+				.catch(async (error) => {
+					await coordinator(key).releaseCredential(key, claim)
+					throw error
+				})
+				.finally(() => clearTimeout(timer))
+			// A late write may still land: keep the claim until it lapses.
+			if (!written) {
+				write.catch(() => {})
+				throw new Error('Credential write timed out')
 			}
-			// If confirming fails, the claim lapses and the next claim finds
-			// the credential in KV.
-			await coordinator(key)
+			// Registered only while the claim still holds it. If confirming
+			// fails, the claim lapses and the next claim finds the credential
+			// in KV.
+			return coordinator(key)
 				.confirmCredential(key, claim)
-				.catch(() => {})
-			return true
+				.catch(() => true)
 		},
 	})
+}
+
+export declare namespace createKv {
+	type Options = {
+		/**
+		 * Longest a credential write may take, in milliseconds. Half the claim
+		 * by default, so a write that finishes lands while its claim holds.
+		 * @internal — test override.
+		 */
+		writeTimeout?: number | undefined
+	}
 }
 
 /**
