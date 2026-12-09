@@ -611,6 +611,28 @@ describe('rejections', () => {
 })
 
 describe('state from the single shared object', () => {
+	test('is kept by the alarm until it is moved', async () => {
+		const name = `legacy:${Hex.random(8)}`
+		const key = `challenge:${Hex.random(32)}`
+		await runInDurableObject(coordinatorFor(name), async (instance, state) => {
+			state.storage.sql.exec(
+				'CREATE TABLE challenges (key TEXT PRIMARY KEY, state TEXT NOT NULL, value TEXT, expires_at INTEGER)',
+			)
+			state.storage.sql.exec(
+				"INSERT INTO challenges (key, state) VALUES (?, 'used')",
+				key,
+			)
+			// A Worker still on the old version issues a challenge here.
+			await instance.arm(key, '{}', 60)
+			state.storage.sql.exec(
+				'UPDATE pending_challenges SET expires_at = ?',
+				Date.now() - 1,
+			)
+		})
+		expect(await runDurableObjectAlarm(coordinatorFor(name))).toBe(true)
+		expect(await rows(name, 'SELECT key FROM challenges')).toEqual([{ key }])
+	})
+
 	test('is moved to per-key objects before a login is accepted', async () => {
 		const passkey = createPasskey()
 		const legacy = createPasskey()

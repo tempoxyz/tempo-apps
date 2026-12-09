@@ -344,9 +344,10 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 			)
 			.toArray()
 		if (next?.at) return this.ctx.storage.setAlarm(next.at)
+		// Kept as well: state from the single shared object not yet moved.
 		const [kept] = sql
 			.exec<{ count: number }>(
-				'SELECT (SELECT COUNT(*) FROM used_challenges) + (SELECT COUNT(*) FROM credential_claims) AS count',
+				"SELECT (SELECT COUNT(*) FROM used_challenges) + (SELECT COUNT(*) FROM credential_claims) + (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('challenges', 'credentials')) AS count",
 			)
 			.toArray()
 		if (kept?.count) return
