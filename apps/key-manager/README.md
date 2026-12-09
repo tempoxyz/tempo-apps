@@ -13,7 +13,7 @@ WebAuthn key management service using `Handler.webAuthn` from `accounts/server`.
 
 ## Storage
 
-Credentials and sessions live in the `KEY_STORE` KV namespace. Challenges and credential IDs go through the `KeyCoordinator` Durable Object (`src/coordinator.ts`), which runs one request at a time: each challenge is accepted once, and each credential ID is registered once.
+Credentials and sessions live in the `KEY_STORE` KV namespace. Challenges and credential IDs go through `KeyCoordinator` Durable Objects (`src/coordinator.ts`), one per key, each running one request at a time: a credential's response to a challenge is accepted once, and each credential ID is registered once. A `/login` or `/register` request holds its challenge (and a registration its credential ID) for at most 60 seconds, so a request that never finishes doesn't block it.
 
 ## Development
 
