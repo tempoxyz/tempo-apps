@@ -205,6 +205,21 @@ describe('POST /register', () => {
 		)
 	})
 
+	test('rejects a credential ID longer than WebAuthn allows before claiming', async () => {
+		const passkey = createPasskey()
+		const { options } = (await (
+			await post('/register/options', { name: 'test@tempo.xyz' })
+		).json()) as { options: { publicKey: { challenge: Hex.Hex } } }
+		const response = await post('/register', {
+			...passkey.attest(challengeOf(options)),
+			id: 'a'.repeat(1365),
+		})
+		expect(response.status).toBe(400)
+		expect(await response.json()).toEqual({
+			error: 'Missing or expired challenge',
+		})
+	})
+
 	test('rejects registering an existing credential again', async () => {
 		const passkey = createPasskey()
 		expect((await register(passkey)).status).toBe(200)

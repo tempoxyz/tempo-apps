@@ -6,6 +6,11 @@ const challengePrefix = 'challenge:'
 const credentialPrefix = 'credential:'
 /** Matches the `Handler.webAuthn` default challenge TTL. */
 const challengeTtl = 5 * 60
+/**
+ * Longest credential ID accepted: WebAuthn caps an ID at 1023 bytes, 1364
+ * characters in base64url. Longer IDs are rejected before any work on them.
+ */
+const maxCredentialIdLength = 1364
 
 /** A `/login` or `/register` request holding the challenge it answers. */
 type Ceremony = {
@@ -225,6 +230,7 @@ async function getCeremonyAnswer(
 					Bytes.toString(Base64.toBytes(body.clientDataJSON))
 		if (typeof clientDataJSON !== 'string') return null
 		if (typeof body.id !== 'string' || !body.id) return null
+		if (body.id.length > maxCredentialIdLength) return null
 		const { challenge } = JSON.parse(clientDataJSON) as { challenge?: unknown }
 		if (typeof challenge !== 'string' || !challenge) return null
 		return {
