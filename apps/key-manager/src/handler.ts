@@ -63,6 +63,11 @@ export function createHandler(
 
 	return {
 		async fetch(request) {
+			// The router decodes paths, so `/%72egister` would reach
+			// `/register` without being read as a ceremony here. The key
+			// manager has no encoded paths: reject them.
+			if (new URL(request.url).pathname.includes('%'))
+				return rejected.fetch(request)
 			const answer = await getCeremonyAnswer(request)
 			if (answer === undefined) return handler.fetch(request)
 			if (answer === null) return rejected.fetch(request)
@@ -145,6 +150,8 @@ export function createKv(
 				await coordinator(key).forgetCredential(key)
 		},
 		async create(key, value, options) {
+			// Only a registration holding its challenge may write a credential.
+			if (!ceremony) throw new Error('Credential created outside a ceremony')
 			// Credentials registered before `KeyCoordinator` only live in KV.
 			if ((await kv.get(key)) !== undefined) return false
 			const claim = await coordinator(key).claimCredential(key)

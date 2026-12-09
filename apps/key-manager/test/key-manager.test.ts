@@ -191,6 +191,20 @@ describe('POST /register', () => {
 		])
 	})
 
+	test('rejects a percent-encoded alias of /register and stores nothing', async () => {
+		const passkey = createPasskey()
+		const { options } = (await (
+			await post('/register/options', { name: 'test@tempo.xyz' })
+		).json()) as { options: { publicKey: { challenge: Hex.Hex } } }
+		const challenge = challengeOf(options)
+		const response = await post('/%72egister', passkey.attest(challenge))
+		expect(response.status).toBe(400)
+		expect(await env.KEY_STORE.get(`credential:${passkey.id}`)).toBeNull()
+		expect((await post('/register', passkey.attest(challenge))).status).toBe(
+			200,
+		)
+	})
+
 	test('rejects registering an existing credential again', async () => {
 		const passkey = createPasskey()
 		expect((await register(passkey)).status).toBe(200)
