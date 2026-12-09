@@ -731,7 +731,13 @@ importers:
       accounts:
         specifier: 'catalog:'
         version: 0.18.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@types/react@19.2.14)(@wagmi/core@3.6.5)(express@5.2.1)(immer@11.2.9)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.7.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.2)(utf-8-validate@5.0.10)(zod@4.6.7))(wagmi@3.7.7)
+      ox:
+        specifier: 'catalog:'
+        version: 0.14.20(typescript@6.0.2)(zod@4.6.7)
     devDependencies:
+      '@cloudflare/vitest-pool-workers':
+        specifier: 'catalog:'
+        version: 0.22.0(@cloudflare/workers-types@5.20260928.1)(@types/node@25.5.2)(@vitest/runner@4.1.12)(@vitest/snapshot@4.1.12)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vitest@4.1.12)
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20260928.1
@@ -741,6 +747,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 6.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@25.5.2)(@vitest/coverage-istanbul@4.1.12)(@vitest/ui@4.1.12)(happy-dom@21.0.4(bufferutil@4.1.0)(utf-8-validate@5.0.10))(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3))
       wrangler:
         specifier: 'catalog:'
         version: 4.142.0(@cloudflare/workers-types@5.20260928.1)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)
@@ -16165,7 +16174,7 @@ snapshots:
   tempo.ts@0.14.2(typescript@6.0.2)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.2)(utf-8-validate@5.0.10)(zod@4.6.7))(zod@4.6.7):
     dependencies:
       '@remix-run/fetch-router': 0.17.0
-      ox: 0.14.20(typescript@6.0.2)(zod@4.6.7)
+      ox: 0.14.59(typescript@6.0.2)(zod@4.6.7)
     optionalDependencies:
       viem: 0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.2)(utf-8-validate@5.0.10)(zod@4.6.7)
     transitivePeerDependencies:
