@@ -6,6 +6,7 @@ import { Address } from '#comps/Address'
 import { DataGrid } from '#comps/DataGrid'
 import { Sections } from '#comps/Sections'
 import { TokenIcon } from '#comps/TokenIcon'
+import { formatTokenSupply } from '#lib/domain/token-supply'
 import { PREFETCH_PAGE_COUNT } from '#lib/constants'
 import { useMediaQuery } from '#lib/hooks'
 import { TOKENS_PER_PAGE, tokensListQueryOptions } from '#lib/queries'
@@ -111,6 +112,11 @@ function TokensPage() {
 			width: 110,
 		},
 		{
+			label: 'Current supply',
+			align: 'end',
+			width: 160,
+		},
+		{
 			label: 'Holders',
 			align: 'end',
 			width: 110,
@@ -146,6 +152,10 @@ function TokensPage() {
 								columns={{ stacked: stackedColumns, tabs: columns }}
 								items={(gridMode) =>
 									tokens.map((token: Token) => {
+										const supply = formatTokenSupply(
+											token.totalSupply,
+											token.decimals,
+										)
 										const tokenCell = (
 											<div key="token" className="flex flex-col min-w-0 gap-1">
 												<span className="inline-flex min-w-0 items-center gap-2 text-base-content-positive font-medium">
@@ -162,7 +172,8 @@ function TokensPage() {
 													{token.name}
 												</span>
 												<span className="text-tertiary">
-													{token.currency} · {formatHoldersCount(token)} holders
+													{token.currency} · {supply} supply ·{' '}
+													{formatHoldersCount(token)} holders
 												</span>
 											</div>
 										)
@@ -191,6 +202,13 @@ function TokensPage() {
 															</span>,
 															<span key="currency" className="text-secondary">
 																{token.currency}
+															</span>,
+															<span
+																key="supply"
+																className="font-sans text-secondary truncate"
+																title={`${supply} ${token.symbol}`}
+															>
+																{supply}
 															</span>,
 															<span
 																key="holders"

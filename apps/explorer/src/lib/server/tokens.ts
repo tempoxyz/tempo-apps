@@ -1,7 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { parseResponse } from 'hono/client'
 import type { Address } from 'ox'
-import { getChainId } from 'wagmi/actions'
+import { erc20Abi } from 'viem'
+import { getChainId, readContracts } from 'wagmi/actions'
 import * as z from 'zod/mini'
 import { getAccountTag } from '#lib/account'
 import { api } from '#lib/server/tempo-api'
@@ -15,6 +16,8 @@ export type Token = {
 	currency: string
 	logoURI?: string | undefined
 	createdAt?: number | undefined
+	totalSupply?: string | undefined
+	decimals: number
 	holdersCount?: number
 }
 
@@ -48,7 +51,7 @@ export const fetchTokens = createServerFn({ method: 'POST' })
 
 		const chainId = getChainId(getWagmiConfig())
 
-		// One verified-list call carries everything the page renders: the API
+		// The verified-list call carries metadata and holder counts: the API
 		// resolves logos (curated icon → on-chain `logoURI`), currencies, and
 		// the requested per-token enrichments.
 		//
@@ -77,6 +80,21 @@ export const fetchTokens = createServerFn({ method: 'POST' })
 			.sort((a, b) => (b.holderCount ?? 0) - (a.holderCount ?? 0))
 			.slice(offset, offset + limit)
 
+		// Read only the visible page in one batch. Failed reads stay unavailable,
+		// rather than displaying a misleading zero supply.
+		const supplies = pageTokens.length
+			? await readContracts(getWagmiConfig(), {
+					contracts: pageTokens.map((token) => ({
+						address: token.address as Address.Address,
+						abi: erc20Abi,
+						functionName: 'totalSupply' as const,
+					})),
+				}).catch((error) => {
+					console.error('Failed to fetch token supplies:', error)
+					return []
+				})
+			: []
+
 		// Genesis tokens have no `TokenCreated` event; when one also has no
 		// transfer history, fall back to the genesis block timestamp.
 		const needsGenesisCreatedAt = pageTokens.some(
@@ -100,7 +118,7 @@ export const fetchTokens = createServerFn({ method: 'POST' })
 
 		return {
 			total: tokens.length,
-			tokens: pageTokens.map((token) => {
+			tokens: pageTokens.map((token, index) => {
 				const address = token.address as Address.Address
 
 				return {
@@ -113,6 +131,8 @@ export const fetchTokens = createServerFn({ method: 'POST' })
 						parseTimestamp(token.transferStats?.firstAt) ??
 						parseTimestamp(token.createdAt) ??
 						(isGenesisTokenAddress(address) ? genesisCreatedAt : undefined),
+					decimals: token.decimals,
+					totalSupply: supplies[index]?.result?.toString(),
 					holdersCount: token.holderCount,
 				}
 			}),
