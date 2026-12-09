@@ -17,6 +17,14 @@ const maxCredentialIdLength = 1364
  * again by `Handler.webAuthn`, so this bounds what each request costs.
  */
 export const maxBodyLength = 64 * 1024
+
+/** The POST routes whose JSON body `Handler.webAuthn` reads. */
+const bodyRoutes = new Set([
+	'/register/options',
+	'/register',
+	'/login/options',
+	'/login',
+])
 /** Longest registration name stored with its challenge, in characters. */
 export const maxNameLength = 256
 /** Longest registration user ID: WebAuthn caps `user.id` at 64 bytes. */
@@ -96,7 +104,10 @@ export function createHandler(
 			// manager has no encoded paths: reject them.
 			const { pathname } = new URL(request.url)
 			if (pathname.includes('%')) return rejected.fetch(request)
-			if (request.method !== 'POST') return handler.fetch(request)
+			// Only the ceremony routes read a body; the rest are passed on
+			// without reading it.
+			if (request.method !== 'POST' || !bodyRoutes.has(pathname))
+				return handler.fetch(request)
 
 			const body = await readBody(request)
 			if (body === undefined) return tooLarge.fetch(request)

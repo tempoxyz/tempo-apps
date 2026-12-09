@@ -630,6 +630,26 @@ describe('request limits', () => {
 		expect(response.status).toBe(413)
 	})
 
+	test('passes a POST to a route that takes no body on without reading it', async () => {
+		// Never ends, so the request only finishes if the body is left unread.
+		const body = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				controller.enqueue(new Uint8Array(1024))
+			},
+		})
+		const response = await SELF.fetch('https://keys.tempo.xyz/logout', {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				'Content-Length': String(maxBodyLength + 1),
+				Origin: origin,
+			},
+			body,
+			duplex: 'half',
+		} as RequestInit)
+		expect(response.status).not.toBe(413)
+	})
+
 	test('rejects a registration name or userId that is not a string or is longer than is stored', async () => {
 		const name = 'a'.repeat(maxNameLength)
 		const userId = 'é'.repeat(maxUserIdLength / 2)
