@@ -140,7 +140,7 @@ export const docs = {
 	'/tokens': {
 		title: 'Tokens',
 		description:
-			'Discovered TIP-20 tokens with symbol, name, currency, holders, address, and creation time.',
+			'Discovered TIP-20 tokens with symbol, name, currency, current supply, holders, and address.',
 		params: { page: 'Page number.' },
 	},
 	'/dex/$from/$to': {
