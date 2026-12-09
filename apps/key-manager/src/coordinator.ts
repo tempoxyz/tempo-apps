@@ -138,12 +138,15 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 
 	/**
 	 * Uses a claimed challenge: drops it and records that `credential`
-	 * answered it. Throws when `claim` no longer holds it.
+	 * answered it. Returns `false` when `claim` no longer holds it.
 	 */
-	async consume(key: string, credential: string, claim: string): Promise<void> {
-		this.ctx.storage.transactionSync(() => {
-			if (this.pending(key)?.claim !== claim)
-				throw new Error('Missing or expired challenge')
+	async consume(
+		key: string,
+		credential: string,
+		claim: string,
+	): Promise<boolean> {
+		return this.ctx.storage.transactionSync(() => {
+			if (this.pending(key)?.claim !== claim) return false
 			this.ctx.storage.sql.exec(
 				'DELETE FROM pending_challenges WHERE key = ?',
 				key,
@@ -152,6 +155,7 @@ export class KeyCoordinator extends DurableObject<Cloudflare.Env> {
 				'INSERT OR IGNORE INTO used_challenges (digest) VALUES (?)',
 				digest(key, credential),
 			)
+			return true
 		})
 	}
 

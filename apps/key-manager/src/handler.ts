@@ -104,6 +104,9 @@ export function createKv(
 ): Kv.Kv {
 	const { writeTimeout = (claimTtl * 1_000) / 2 } = options
 	const kv = Kv.cloudflare(namespace)
+	// The credential this ceremony registered, kept only once its challenge
+	// is used.
+	let registered: string | undefined
 	return Kv.from({
 		async get(key) {
 			if (!key.startsWith(challengePrefix)) return kv.get(key)
@@ -123,11 +126,19 @@ export function createKv(
 			if (key.startsWith(challengePrefix)) {
 				if (ceremony?.key !== key)
 					throw new Error('Challenge deleted outside its ceremony')
-				return coordinator(key).consume(
+				const consumed = await coordinator(key).consume(
 					key,
 					ceremony.credential,
 					ceremony.claim,
 				)
+				if (consumed) return
+				// The challenge claim lapsed before it was used: the request
+				// fails, and a registration's credential goes with it.
+				if (registered) {
+					await kv.delete(registered)
+					await coordinator(registered).forgetCredential(registered)
+				}
+				throw new Error('Missing or expired challenge')
 			}
 			await kv.delete(key)
 			if (key.startsWith(credentialPrefix))
@@ -162,9 +173,11 @@ export function createKv(
 			// Registered only while the claim still holds it. If confirming
 			// fails, the claim lapses and the next claim finds the credential
 			// in KV.
-			return coordinator(key)
+			const confirmed = await coordinator(key)
 				.confirmCredential(key, claim)
 				.catch(() => true)
+			if (confirmed) registered = key
+			return confirmed
 		},
 	})
 }

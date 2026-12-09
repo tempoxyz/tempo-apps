@@ -376,10 +376,8 @@ describe('claims', () => {
 		const second = await stub.claim(key, 'a')
 		expect(second).not.toBeNull()
 		await runInDurableObject(stub, async (instance) => {
-			await expect(instance.consume(key, 'a', first as string)).rejects.toThrow(
-				'Missing or expired challenge',
-			)
-			await instance.consume(key, 'a', second as string)
+			expect(await instance.consume(key, 'a', first as string)).toBe(false)
+			expect(await instance.consume(key, 'a', second as string)).toBe(true)
 		})
 	})
 
@@ -458,6 +456,41 @@ describe('claims', () => {
 		expect(claim?.registered).toBe(0)
 		expect(claim?.claim).not.toBeNull()
 		expect(claim?.claimed_until as number).toBeGreaterThan(Date.now())
+	})
+
+	test('a registration whose challenge claim lapsed and was taken keeps no credential', async () => {
+		const passkey = createPasskey()
+		const key = `credential:${passkey.id}`
+		const namespace = env.KEY_STORE
+		let challengeKey = ''
+		let taken: string | null = null
+		const slow = {
+			delete: namespace.delete.bind(namespace),
+			get: namespace.get.bind(namespace),
+			async put(...args: Parameters<KVNamespace['put']>) {
+				await namespace.put(...args)
+				if (args[0] === key) {
+					await lapseClaims(challengeKey)
+					taken = await coordinatorFor(challengeKey).claim(
+						challengeKey,
+						passkey.id,
+					)
+				}
+			},
+		} as unknown as KVNamespace
+		const handler = createHandler({ ...env, KEY_STORE: slow })
+		const { options } = (await (
+			await handler.fetch(request('/register/options', { name: 'a@tempo.xyz' }))
+		).json()) as { options: { publicKey: { challenge: Hex.Hex } } }
+		challengeKey = `challenge:${challengeOf(options)}`
+		const response = await handler
+			.fetch(request('/register', passkey.attest(challengeOf(options))))
+			.catch(() => undefined)
+		expect(response?.ok).not.toBe(true)
+		expect(taken).not.toBeNull()
+		expect(await namespace.get(key)).toBeNull()
+		expect(await rows(key, 'SELECT * FROM credential_claims')).toEqual([])
+		expect((await register(passkey)).status).toBe(200)
 	})
 
 	test('a lapsed credential claim whose credential was written stays registered', async () => {
