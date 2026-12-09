@@ -8,7 +8,12 @@ import { Base64, Bytes, Hash, Hex, P256, PublicKey, Signature } from 'ox'
 import { Authenticator } from 'ox/webauthn'
 import { describe, expect, test } from 'vitest'
 import { drainBatch } from '../src/coordinator'
-import { createHandler } from '../src/handler'
+import {
+	createHandler,
+	maxBodyLength,
+	maxNameLength,
+	maxUserIdLength,
+} from '../src/handler'
 
 const origin = 'https://tempo.xyz'
 const rpId = 'tempo.xyz'
@@ -590,6 +595,100 @@ describe('claims', () => {
 		expect(await stub.claimCredential(key)).toBeNull()
 		await env.KEY_STORE.delete(key)
 		expect(await stub.claimCredential(key)).toBeNull()
+	})
+})
+
+describe('request limits', () => {
+	test('rejects a body larger than the limit before reading it', async () => {
+		const passkey = createPasskey()
+		expect((await register(passkey)).status).toBe(200)
+		const { challenge } = await loginOptions()
+		const assertion = passkey.assert(challenge)
+		const response = await post('/login', {
+			...assertion,
+			padding: 'a'.repeat(maxBodyLength),
+		})
+		expect(response.status).toBe(413)
+		expect(await response.json()).toEqual({ error: 'Request body too large' })
+		expect((await post('/login', assertion)).status).toBe(200)
+	})
+
+	test('rejects a body without a length larger than the limit', async () => {
+		const chunk = new TextEncoder().encode('a'.repeat(1024))
+		let sent = 0
+		const body = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				if (sent++ > 64) controller.close()
+				else controller.enqueue(chunk)
+			},
+		})
+		const response = await SELF.fetch('https://keys.tempo.xyz/login', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', Origin: origin },
+			body,
+			duplex: 'half',
+		} as RequestInit)
+		expect(response.status).toBe(413)
+	})
+
+	test('rejects a registration name or userId longer than is stored', async () => {
+		const name = 'a'.repeat(maxNameLength)
+		const userId = 'é'.repeat(maxUserIdLength / 2)
+		expect((await post('/register/options', { name, userId })).status).toBe(200)
+		for (const body of [
+			{ name: `${name}a` },
+			{ name: 'test@tempo.xyz', userId: `${userId}a` },
+		]) {
+			const response = await post('/register/options', body)
+			expect(response.status).toBe(400)
+			expect(await response.json()).toEqual({
+				error: 'Invalid name or userId',
+			})
+		}
+	})
+
+	test('a login that fails verification does not claim the challenge', async () => {
+		const passkey = createPasskey()
+		const other = createPasskey()
+		expect((await register(passkey)).status).toBe(200)
+		const { challenge } = await loginOptions()
+
+		const claims: string[] = []
+		const namespace = env.KEY_COORDINATOR
+		const counting = {
+			idFromName: namespace.idFromName.bind(namespace),
+			get(id: DurableObjectId) {
+				const stub = namespace.get(id)
+				return new Proxy(stub, {
+					get(target, property) {
+						if (property === 'claim') claims.push(property)
+						return Reflect.get(target, property)
+					},
+				})
+			},
+		} as unknown as typeof namespace
+		const handler = createHandler({ ...env, KEY_COORDINATOR: counting })
+
+		for (const body of [
+			// Signed by another key.
+			{
+				...passkey.assert(challenge),
+				signature: other.assert(challenge).signature,
+			},
+			// An unregistered credential.
+			other.assert(challenge),
+		]) {
+			const response = await handler.fetch(request('/login', body))
+			expect(response.status).toBe(400)
+			expect(await response.json()).toEqual({ error: 'Authentication failed' })
+		}
+		expect(claims).toEqual([])
+
+		const response = await handler.fetch(
+			request('/login', passkey.assert(challenge)),
+		)
+		expect(response.status).toBe(200)
+		expect(claims).toEqual(['claim'])
 	})
 })
 

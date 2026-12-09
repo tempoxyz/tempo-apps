@@ -1,5 +1,6 @@
 import { Handler, Kv } from 'accounts/server'
-import { Base64, Bytes, Hex } from 'ox'
+import { Base64, Bytes, Hex, PublicKey } from 'ox'
+import { Authentication } from 'ox/webauthn'
 import { claimTtl, type KeyCoordinator } from './coordinator'
 
 const challengePrefix = 'challenge:'
@@ -11,12 +12,28 @@ const challengeTtl = 5 * 60
  * characters in base64url. Longer IDs are rejected before any work on them.
  */
 const maxCredentialIdLength = 1364
+/**
+ * Largest request body read, in bytes. A ceremony's body is read here and
+ * again by `Handler.webAuthn`, so this bounds what each request costs.
+ */
+export const maxBodyLength = 64 * 1024
+/** Longest registration name stored with its challenge, in characters. */
+export const maxNameLength = 256
+/** Longest registration user ID: WebAuthn caps `user.id` at 64 bytes. */
+export const maxUserIdLength = 64
 
 /** A `/login` or `/register` request holding the challenge it answers. */
 type Ceremony = {
 	key: string
 	credential: string
 	claim: string
+}
+
+/** A `/login` or `/register` request body, as far as it is read here. */
+type CeremonyBody = {
+	id?: unknown
+	clientDataJSON?: string
+	metadata?: { clientDataJSON?: string }
 }
 
 type Coordinator = (key: string) => DurableObjectStub<KeyCoordinator>
@@ -59,23 +76,48 @@ export function createHandler(
 			ttl: { challenge: challengeTtl },
 		})
 	const handler = webAuthn()
+	const credentials = Kv.cloudflare(env.KEY_STORE)
 
-	// Answers rejected ceremonies with the same CORS headers as `handler`.
-	const rejected = Handler.from()
-	rejected.all('*', () =>
-		Response.json({ error: 'Missing or expired challenge' }, { status: 400 }),
-	)
+	// Answers rejected requests with the same CORS headers as `handler`.
+	const rejection = (error: string, status = 400) => {
+		const rejected = Handler.from()
+		rejected.all('*', () => Response.json({ error }, { status }))
+		return rejected
+	}
+	const rejected = rejection('Missing or expired challenge')
+	const tooLarge = rejection('Request body too large', 413)
+	const invalidUser = rejection('Invalid name or userId')
+	const unauthenticated = rejection('Authentication failed')
 
 	return {
 		async fetch(request) {
 			// The router decodes paths, so `/%72egister` would reach
 			// `/register` without being read as a ceremony here. The key
 			// manager has no encoded paths: reject them.
-			if (new URL(request.url).pathname.includes('%'))
-				return rejected.fetch(request)
-			const answer = await getCeremonyAnswer(request)
-			if (answer === undefined) return handler.fetch(request)
-			if (answer === null) return rejected.fetch(request)
+			const { pathname } = new URL(request.url)
+			if (pathname.includes('%')) return rejected.fetch(request)
+			if (request.method !== 'POST') return handler.fetch(request)
+
+			const body = await readBody(request)
+			if (body === undefined) return tooLarge.fetch(request)
+			if (pathname === '/register/options' && !isValidUser(body))
+				return invalidUser.fetch(request)
+			if (pathname !== '/login' && pathname !== '/register')
+				return handler.fetch(request)
+			const answer = getCeremonyAnswer(pathname, body)
+			if (!answer) return rejected.fetch(request)
+
+			// A login is verified before its challenge is claimed, so a
+			// request that can't sign in can't hold the challenge from one
+			// that can. `Handler.webAuthn` verifies it again once claimed.
+			if (
+				pathname === '/login' &&
+				!(await isAuthenticated(credentials, answer, body, {
+					origin: allowedOrigins,
+					rpId: env.RP_ID,
+				}))
+			)
+				return unauthenticated.fetch(request)
 
 			await drainLegacy()
 
@@ -206,38 +248,109 @@ export declare namespace createKv {
 }
 
 /**
- * The challenge a `/login` or `/register` request answers and the
- * credential answering it, read the same way `Handler.webAuthn` reads them.
- * `undefined` for other requests, `null` when the body has no readable
- * challenge or credential.
+ * Reads a POST body as JSON, once, without reading past `maxBodyLength`.
+ * `undefined` when it is larger, `null` when it isn't JSON.
  */
-async function getCeremonyAnswer(
-	request: Request,
-): Promise<{ challenge: Hex.Hex; credential: string } | null | undefined> {
-	if (request.method !== 'POST') return undefined
-	const { pathname } = new URL(request.url)
-	if (pathname !== '/login' && pathname !== '/register') return undefined
-	try {
-		const body = (await request.clone().json()) as {
-			id?: unknown
-			clientDataJSON?: string
-			metadata?: { clientDataJSON?: string }
+async function readBody(request: Request): Promise<unknown> {
+	const length = Number(request.headers.get('content-length'))
+	if (length > maxBodyLength) return undefined
+	const reader = request.clone().body?.getReader()
+	if (!reader) return null
+	const chunks: Uint8Array[] = []
+	let size = 0
+	for (;;) {
+		const { done, value } = await reader.read()
+		if (done) break
+		size += value.byteLength
+		if (size > maxBodyLength) {
+			await reader.cancel()
+			return undefined
 		}
+		chunks.push(value)
+	}
+	try {
+		return JSON.parse(Bytes.toString(Bytes.concat(...chunks)))
+	} catch {
+		return null
+	}
+}
+
+/**
+ * Whether a `/register/options` body's name and user ID fit what is stored
+ * with its challenge.
+ */
+function isValidUser(body: unknown): boolean {
+	if (typeof body !== 'object' || body === null) return true
+	const { name, userId } = body as { name?: unknown; userId?: unknown }
+	if (typeof name === 'string' && name.length > maxNameLength) return false
+	if (
+		typeof userId === 'string' &&
+		Bytes.fromString(userId).length > maxUserIdLength
+	)
+		return false
+	return true
+}
+
+/**
+ * The challenge a `/login` or `/register` body answers and the credential
+ * answering it, read the same way `Handler.webAuthn` reads them. `null`
+ * when the body has no readable challenge or credential.
+ */
+function getCeremonyAnswer(
+	pathname: string,
+	body: unknown,
+): { challenge: Hex.Hex; credential: string } | null {
+	try {
+		const {
+			id,
+			clientDataJSON: registration,
+			metadata,
+		} = (body ?? {}) as CeremonyBody
 		const clientDataJSON =
 			pathname === '/login'
-				? body.metadata?.clientDataJSON
-				: body.clientDataJSON &&
-					Bytes.toString(Base64.toBytes(body.clientDataJSON))
+				? metadata?.clientDataJSON
+				: registration && Bytes.toString(Base64.toBytes(registration))
 		if (typeof clientDataJSON !== 'string') return null
-		if (typeof body.id !== 'string' || !body.id) return null
-		if (body.id.length > maxCredentialIdLength) return null
+		if (typeof id !== 'string' || !id) return null
+		if (id.length > maxCredentialIdLength) return null
 		const { challenge } = JSON.parse(clientDataJSON) as { challenge?: unknown }
 		if (typeof challenge !== 'string' || !challenge) return null
 		return {
 			challenge: Hex.fromBytes(Base64.toBytes(challenge)),
-			credential: body.id,
+			credential: id,
 		}
 	} catch {
 		return null
+	}
+}
+
+/**
+ * Whether a `/login` body's assertion is signed by the registered
+ * credential it names, checked the way `Handler.webAuthn` checks it.
+ */
+async function isAuthenticated(
+	credentials: Kv.Kv,
+	answer: { challenge: Hex.Hex; credential: string },
+	body: unknown,
+	options: { origin: string[]; rpId: string },
+): Promise<boolean> {
+	try {
+		const stored = await credentials.get<{ publicKey: Hex.Hex }>(
+			`${credentialPrefix}${answer.credential}`,
+		)
+		if (!stored?.publicKey) return false
+		const response = Authentication.deserializeResponse(
+			body as Parameters<typeof Authentication.deserializeResponse>[0],
+		)
+		return Authentication.verify({
+			challenge: answer.challenge,
+			metadata: response.metadata,
+			origin: options.origin,
+			publicKey: PublicKey.from(stored.publicKey),
+			rpId: options.rpId,
+			signature: response.signature,
+		})
+	} catch {
+		return false
 	}
 }
