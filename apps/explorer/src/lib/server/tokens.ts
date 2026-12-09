@@ -42,6 +42,7 @@ function isGenesisTokenAddress(address: Address.Address): boolean {
  * API defaults to 10, which silently truncated the page to a single page.)
  */
 const VERIFIED_TOKENS_MAX_LIMIT = 200
+const SUPPLY_READ_DEADLINE_MS = 1_500
 
 export const fetchTokens = createServerFn({ method: 'POST' })
 	.inputValidator((input) => FetchTokensInputSchema.parse(input))
@@ -80,20 +81,34 @@ export const fetchTokens = createServerFn({ method: 'POST' })
 			.sort((a, b) => (b.holderCount ?? 0) - (a.holderCount ?? 0))
 			.slice(offset, offset + limit)
 
-		// Read only the visible page in one batch. Failed reads stay unavailable,
-		// rather than displaying a misleading zero supply.
-		const supplies = pageTokens.length
-			? await readContracts(getWagmiConfig(), {
-					contracts: pageTokens.map((token) => ({
-						address: token.address as Address.Address,
-						abi: erc20Abi,
-						functionName: 'totalSupply' as const,
-					})),
-				}).catch((error) => {
-					console.error('Failed to fetch token supplies:', error)
-					return []
-				})
-			: []
+		// Supply enrichment must not hold the table behind the RPC's retries.
+		// Start it alongside the genesis lookup and bound the extra latency.
+		const suppliesPromise = (async () => {
+			if (!pageTokens.length) return []
+			let timer: ReturnType<typeof setTimeout> | undefined
+			try {
+				return await Promise.race([
+					readContracts(getWagmiConfig(), {
+						contracts: pageTokens.map((token) => ({
+							address: token.address as Address.Address,
+							abi: erc20Abi,
+							functionName: 'totalSupply' as const,
+						})),
+					}),
+					new Promise<never>((_, reject) => {
+						timer = setTimeout(
+							() => reject(new Error('Token supply lookup timed out')),
+							SUPPLY_READ_DEADLINE_MS,
+						)
+					}),
+				])
+			} catch (error) {
+				console.error('Failed to fetch token supplies:', error)
+				return []
+			} finally {
+				clearTimeout(timer)
+			}
+		})()
 
 		// Genesis tokens have no `TokenCreated` event; when one also has no
 		// transfer history, fall back to the genesis block timestamp.
@@ -103,8 +118,8 @@ export const fetchTokens = createServerFn({ method: 'POST' })
 				!token.createdAt &&
 				isGenesisTokenAddress(token.address as Address.Address),
 		)
-		const genesisCreatedAt = needsGenesisCreatedAt
-			? await parseResponse(
+		const genesisCreatedAtPromise = needsGenesisCreatedAt
+			? parseResponse(
 					api.v1.blocks.$get({
 						query: { chainId: String(chainId), limit: '5', order: 'asc' },
 					}),
@@ -115,6 +130,11 @@ export const fetchTokens = createServerFn({ method: 'POST' })
 						return undefined
 					})
 			: undefined
+
+		const [supplies, genesisCreatedAt] = await Promise.all([
+			suppliesPromise,
+			genesisCreatedAtPromise,
+		])
 
 		return {
 			total: tokens.length,
