@@ -630,13 +630,17 @@ describe('request limits', () => {
 		expect(response.status).toBe(413)
 	})
 
-	test('rejects a registration name or userId longer than is stored', async () => {
+	test('rejects a registration name or userId that is not a string or is longer than is stored', async () => {
 		const name = 'a'.repeat(maxNameLength)
 		const userId = 'é'.repeat(maxUserIdLength / 2)
 		expect((await post('/register/options', { name, userId })).status).toBe(200)
 		for (const body of [
 			{ name: `${name}a` },
 			{ name: 'test@tempo.xyz', userId: `${userId}a` },
+			{ name: { value: name } },
+			{ name: [name] },
+			{ name: 'test@tempo.xyz', userId: [userId] },
+			{ name: 'test@tempo.xyz', userId: 1 },
 		]) {
 			const response = await post('/register/options', body)
 			expect(response.status).toBe(400)

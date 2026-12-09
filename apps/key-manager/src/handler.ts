@@ -278,17 +278,16 @@ async function readBody(request: Request): Promise<unknown> {
 }
 
 /**
- * Whether a `/register/options` body's name and user ID fit what is stored
- * with its challenge.
+ * Whether a `/register/options` body's name and user ID are strings that
+ * fit what is stored with its challenge.
  */
 function isValidUser(body: unknown): boolean {
 	if (typeof body !== 'object' || body === null) return true
 	const { name, userId } = body as { name?: unknown; userId?: unknown }
-	if (typeof name === 'string' && name.length > maxNameLength) return false
-	if (
-		typeof userId === 'string' &&
-		Bytes.fromString(userId).length > maxUserIdLength
-	)
+	if (name !== undefined && typeof name !== 'string') return false
+	if (userId !== undefined && typeof userId !== 'string') return false
+	if (name !== undefined && name.length > maxNameLength) return false
+	if (userId !== undefined && Bytes.fromString(userId).length > maxUserIdLength)
 		return false
 	return true
 }
