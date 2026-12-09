@@ -1,4 +1,8 @@
-import { SELF } from 'cloudflare:test'
+import {
+	runDurableObjectAlarm,
+	runInDurableObject,
+	SELF,
+} from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { Base64, Bytes, Hash, Hex, P256, PublicKey, Signature } from 'ox'
 import { Authenticator } from 'ox/webauthn'
@@ -267,5 +271,200 @@ describe('POST /login', () => {
 		expect(responses.map((response) => response.status).sort()).toEqual([
 			200, 400,
 		])
+	})
+})
+
+function coordinatorFor(key: string) {
+	return env.KEY_COORDINATOR.get(env.KEY_COORDINATOR.idFromName(key))
+}
+
+/** Makes every claim held in `key`'s object lapse. */
+function lapseClaims(key: string) {
+	return runInDurableObject(coordinatorFor(key), (_, state) => {
+		state.storage.sql.exec(
+			'UPDATE pending_challenges SET claimed_until = ?',
+			Date.now() - 1,
+		)
+		state.storage.sql.exec(
+			'UPDATE credential_claims SET claimed_until = ?',
+			Date.now() - 1,
+		)
+	})
+}
+
+function rows(key: string, query: string) {
+	return runInDurableObject(coordinatorFor(key), (_, state) =>
+		state.storage.sql.exec(query).toArray(),
+	)
+}
+
+describe('used challenges', () => {
+	test('another credential can sign in over a caller challenge one credential used', async () => {
+		const passkey = createPasskey()
+		const other = createPasskey()
+		expect((await register(passkey)).status).toBe(200)
+		expect((await register(other)).status).toBe(200)
+		const challenge = Hex.random(32)
+
+		await loginOptions({ challenge })
+		expect((await post('/login', passkey.assert(challenge))).status).toBe(200)
+
+		const { response: options } = await loginOptions({ challenge })
+		expect(options.status).toBe(200)
+		expect((await post('/login', other.assert(challenge))).status).toBe(200)
+		await loginOptions({ challenge })
+		expect((await post('/login', passkey.assert(challenge))).status).toBe(400)
+	})
+
+	test('keeps a fixed-size record of a used caller challenge', async () => {
+		const passkey = createPasskey()
+		expect((await register(passkey)).status).toBe(200)
+		const challenge = Hex.random(1024)
+		await loginOptions({ challenge })
+		expect((await post('/login', passkey.assert(challenge))).status).toBe(200)
+
+		const key = `challenge:${challenge}`
+		expect(await rows(key, 'SELECT key FROM pending_challenges')).toEqual([])
+		const used = await rows(key, 'SELECT digest FROM used_challenges')
+		expect(used).toHaveLength(1)
+		expect(used[0]?.digest).toHaveLength(66)
+	})
+
+	test('the alarm drops expired challenges by their indexed expiry', async () => {
+		const challenge = Hex.random(32)
+		const key = `challenge:${challenge}`
+		await loginOptions({ challenge })
+		await runInDurableObject(coordinatorFor(key), (_, state) => {
+			state.storage.sql.exec(
+				'UPDATE pending_challenges SET expires_at = ?',
+				Date.now() - 1,
+			)
+		})
+		expect(await runDurableObjectAlarm(coordinatorFor(key))).toBe(true)
+		expect(await rows(key, 'SELECT key FROM pending_challenges')).toEqual([])
+
+		const plan = await rows(
+			key,
+			'EXPLAIN QUERY PLAN DELETE FROM pending_challenges WHERE expires_at <= 0',
+		)
+		expect(JSON.stringify(plan)).toContain('pending_challenges_expires_at')
+	})
+})
+
+describe('claims', () => {
+	test('a claim whose request never finished lapses', async () => {
+		const passkey = createPasskey()
+		expect((await register(passkey)).status).toBe(200)
+		const challenge = Hex.random(32)
+		const key = `challenge:${challenge}`
+		await loginOptions({ challenge })
+		expect(await coordinatorFor(key).claim(key, passkey.id)).not.toBeNull()
+
+		expect((await post('/login', passkey.assert(challenge))).status).toBe(400)
+		await lapseClaims(key)
+		expect((await post('/login', passkey.assert(challenge))).status).toBe(200)
+	})
+
+	test('a lapsed claim can not use a challenge another request claimed', async () => {
+		const challenge = Hex.random(32)
+		const key = `challenge:${challenge}`
+		await loginOptions({ challenge })
+		const stub = coordinatorFor(key)
+		const first = await stub.claim(key, 'a')
+		await lapseClaims(key)
+		const second = await stub.claim(key, 'a')
+		expect(second).not.toBeNull()
+		await runInDurableObject(stub, async (instance) => {
+			await expect(instance.consume(key, 'a', first as string)).rejects.toThrow(
+				'Missing or expired challenge',
+			)
+			await instance.consume(key, 'a', second as string)
+		})
+	})
+
+	test('a credential claim whose registration never finished lapses', async () => {
+		const passkey = createPasskey()
+		const key = `credential:${passkey.id}`
+		expect(await coordinatorFor(key).claimCredential(key)).not.toBeNull()
+
+		const response = await register(passkey)
+		expect(response.status).toBe(400)
+		expect(await response.json()).toEqual({
+			error: 'Credential already exists',
+		})
+		await lapseClaims(key)
+		expect((await register(passkey)).status).toBe(200)
+	})
+
+	test('a lapsed credential claim whose credential was written stays registered', async () => {
+		const key = `credential:${createPasskey().id}`
+		const stub = coordinatorFor(key)
+		expect(await stub.claimCredential(key)).not.toBeNull()
+		await env.KEY_STORE.put(key, JSON.stringify({ publicKey: '0x' }))
+		await lapseClaims(key)
+		expect(await stub.claimCredential(key)).toBeNull()
+		await env.KEY_STORE.delete(key)
+		expect(await stub.claimCredential(key)).toBeNull()
+	})
+})
+
+describe('rejections', () => {
+	test('carry CORS headers', async () => {
+		const passkey = createPasskey()
+		expect((await register(passkey)).status).toBe(200)
+		const missing = await post('/login', passkey.assert(Hex.random(32)))
+		expect(missing.status).toBe(400)
+		expect(missing.headers.get('access-control-allow-origin')).toBe('*')
+		expect(await missing.json()).toEqual({
+			error: 'Missing or expired challenge',
+		})
+
+		const unreadable = await post('/login', { id: passkey.id })
+		expect(unreadable.status).toBe(400)
+		expect(unreadable.headers.get('access-control-allow-origin')).toBe('*')
+	})
+})
+
+describe('state from the single shared object', () => {
+	test('is moved to per-key objects before a login is accepted', async () => {
+		const passkey = createPasskey()
+		const legacy = createPasskey()
+		expect((await register(passkey)).status).toBe(200)
+		const challenge = Hex.random(32)
+		const credential = `credential:${legacy.id}`
+		await runInDurableObject(coordinatorFor('default'), (_, state) => {
+			state.storage.sql.exec(
+				'CREATE TABLE challenges (key TEXT PRIMARY KEY, state TEXT NOT NULL, value TEXT, expires_at INTEGER)',
+			)
+			state.storage.sql.exec(
+				"INSERT INTO challenges (key, state) VALUES (?, 'used')",
+				`challenge:${challenge}`,
+			)
+			state.storage.sql.exec('CREATE TABLE credentials (key TEXT PRIMARY KEY)')
+			state.storage.sql.exec(
+				'INSERT INTO credentials (key) VALUES (?)',
+				credential,
+			)
+		})
+
+		const handler = createHandler(env)
+		const options = await handler.fetch(
+			request('/login/options', { challenge }),
+		)
+		expect(options.status).toBe(200)
+		const response = await handler.fetch(
+			request('/login', passkey.assert(challenge)),
+		)
+		expect(response.status).toBe(400)
+
+		expect(
+			await rows(
+				'default',
+				"SELECT name FROM sqlite_master WHERE name IN ('challenges', 'credentials')",
+			),
+		).toEqual([])
+		expect(await coordinatorFor(credential).claimCredential(credential)).toBe(
+			null,
+		)
 	})
 })
