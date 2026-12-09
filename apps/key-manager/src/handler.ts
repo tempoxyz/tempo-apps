@@ -263,7 +263,9 @@ async function readBody(request: Request): Promise<unknown> {
 		if (done) break
 		size += value.byteLength
 		if (size > maxBodyLength) {
-			await reader.cancel()
+			// `clone()` tees the body: cancel both branches so the source
+			// stops and neither cancel waits on the other.
+			await Promise.all([reader.cancel(), request.body?.cancel()])
 			return undefined
 		}
 		chunks.push(value)

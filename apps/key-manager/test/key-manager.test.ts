@@ -615,11 +615,10 @@ describe('request limits', () => {
 
 	test('rejects a body without a length larger than the limit', async () => {
 		const chunk = new TextEncoder().encode('a'.repeat(1024))
-		let sent = 0
+		// Never ends, so the request only finishes if it is cut off.
 		const body = new ReadableStream<Uint8Array>({
 			pull(controller) {
-				if (sent++ > 64) controller.close()
-				else controller.enqueue(chunk)
+				controller.enqueue(chunk)
 			},
 		})
 		const response = await SELF.fetch('https://keys.tempo.xyz/login', {
