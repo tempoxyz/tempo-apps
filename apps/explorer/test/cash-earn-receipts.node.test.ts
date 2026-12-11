@@ -66,6 +66,20 @@ describe('Tempo Cash Earn receipts', () => {
 		).toEqual(['Earned Interest'])
 	})
 
+	test('batches from an unknown contract do not count as holder interest', () => {
+		const known = '0x53be019722acea7fff9091f15cb383b4e6dbb0c7'
+		expect(
+			describeFixture(
+				'earn-reward-batches',
+				'0x6ea2af3b1e68848291122dd512d5e952073147a0',
+				(address) =>
+					address.toLowerCase() === known
+						? '0x2222222222222222222222222222222222222222'
+						: address,
+			),
+		).not.toContain('Earned Interest')
+	})
+
 	test('without a holder the receipt keeps the operator batches', () => {
 		expect(describeFixture('earn-reward-batches')).toEqual([
 			'Distributed Earn Rewards',

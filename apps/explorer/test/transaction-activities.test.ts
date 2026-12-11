@@ -306,6 +306,35 @@ describe('activitiesToKnownEvents', () => {
 		})
 	})
 
+	test('one proven send relabels only one identical indexed transfer', () => {
+		const from = '0x0000000000000000000000000000000000000001'
+		const to = '0x0000000000000000000000000000000000000002'
+		const amount = {
+			token: '0x20c0000000000000000000000000000000000001',
+			value: 1230000n,
+		} as const
+		const transfer = (action: string, type: string): KnownEvent => ({
+			type,
+			parts: [
+				{ type: 'action', value: action },
+				{ type: 'amount', value: amount },
+			],
+			meta: { from, to },
+		})
+		const actions = selectTransactionDescriptionEvents({
+			activityEvents: [
+				transfer('Transfer', 'transfer'),
+				transfer('Transfer', 'transfer'),
+			],
+			fallbackEvents: [transfer('Send', 'send')],
+			knownCall: null,
+		}).map((event) => event.parts[0])
+		expect(actions).toEqual([
+			{ type: 'action', value: 'Send' },
+			{ type: 'action', value: 'Transfer' },
+		])
+	})
+
 	test('maps an Earn redemption into a withdrawal from Earn', () => {
 		expect(
 			activitiesToKnownEvents([

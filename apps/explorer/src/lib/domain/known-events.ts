@@ -25,6 +25,7 @@ import {
 	getZonePortalId,
 	isZonePortalAddress as isDeterministicZonePortalAddress,
 } from '#lib/domain/zones'
+import { isKnownEarnDistributor } from '#lib/domain/earn-distributors'
 import { decodeMemoForDisplay, isMppAttributionMemo } from '#lib/domain/memo'
 import { HexFormatter } from '#lib/formatting'
 import { findBurnAtTransfers } from '#lib/domain/tx-event-groups'
@@ -816,8 +817,12 @@ function createEarnReceiptSummary(
 					(candidate.logIndex ?? 0) < (event.logIndex ?? 0),
 			)
 			.at(-1)?.logIndex
+		// Only a known distributor's payout is the holder's interest: any contract
+		// can emit BatchPushed.
+		const interestTo =
+			holder && isKnownEarnDistributor(event.address) ? holder : undefined
 		const share =
-			holder && earnShare
+			interestTo && earnShare
 				? events.find(
 						(candidate) =>
 							(candidate.logIndex ?? 0) < (event.logIndex ?? 0) &&
@@ -832,7 +837,7 @@ function createEarnReceiptSummary(
 							) &&
 							Address.isEqual(
 								eventAddress(candidate, 'to') ?? zeroAddress,
-								holder,
+								interestTo,
 							),
 					)
 				: undefined
@@ -840,7 +845,7 @@ function createEarnReceiptSummary(
 		// The holder was paid in another batch of this transaction: that batch
 		// already shows their interest, so this one adds nothing for them.
 		const paidElsewhere =
-			holder &&
+			interestTo &&
 			earnShare &&
 			shareAmount === undefined &&
 			events.some(
@@ -852,10 +857,13 @@ function createEarnReceiptSummary(
 						eventAddress(candidate, 'from') ?? zeroAddress,
 						event.address,
 					) &&
-					Address.isEqual(eventAddress(candidate, 'to') ?? zeroAddress, holder),
+					Address.isEqual(
+						eventAddress(candidate, 'to') ?? zeroAddress,
+						interestTo,
+					),
 			)
 		if (paidElsewhere) return null
-		if (holder && earnShare && shareAmount !== undefined)
+		if (interestTo && earnShare && shareAmount !== undefined)
 			return {
 				type: 'earn interest',
 				parts: [
@@ -863,7 +871,7 @@ function createEarnReceiptSummary(
 					{ type: 'amount', value: createAmount(shareAmount, earnShare) },
 				],
 				note: [['Source', { type: 'text', value: 'Daily Earn rewards' }]],
-				meta: { from: event.address, to: holder },
+				meta: { from: event.address, to: interestTo },
 			}
 		return {
 			type: 'earn reward distribution',

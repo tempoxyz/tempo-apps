@@ -318,19 +318,22 @@ function labelProvenSends(
 	events: readonly KnownEvent[],
 	decodedEvents: readonly KnownEvent[],
 ): KnownEvent[] {
-	const proven = new Set(
-		decodedEvents.flatMap((event) => {
-			if (event.type !== 'send' || actionOf(event) !== 'Send') return []
-			const key = transferKey(event)
-			return key ? [key] : []
-		}),
-	)
+	// Each proven send relabels one matching transfer: identical movements a
+	// contract started in the same transaction stay transfers.
+	const proven = new Map<string, number>()
+	for (const event of decodedEvents) {
+		if (event.type !== 'send' || actionOf(event) !== 'Send') continue
+		const key = transferKey(event)
+		if (key) proven.set(key, (proven.get(key) ?? 0) + 1)
+	}
 	if (proven.size === 0) return [...events]
 	return events.map((event) => {
 		if (event.type !== 'transfer' || actionOf(event) !== 'Transfer')
 			return event
 		const key = transferKey(event)
-		if (!key || !proven.has(key)) return event
+		const count = key ? (proven.get(key) ?? 0) : 0
+		if (!key || count === 0) return event
+		proven.set(key, count - 1)
 		return {
 			...event,
 			parts: event.parts.map((part) =>
