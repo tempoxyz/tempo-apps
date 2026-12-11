@@ -9,6 +9,7 @@ function describeFixture(
 	name: string,
 	holder?: `0x${string}`,
 	emitter?: (address: string) => string,
+	editLogs?: (logs: Record<string, unknown>[]) => Record<string, unknown>[],
 ): string[] {
 	const json = JSON.parse(
 		readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'),
@@ -19,11 +20,13 @@ function describeFixture(
 	)
 	const receipt = {
 		...json.receipt,
-		logs: json.receipt.logs.map((log: Record<string, unknown>) => ({
-			...log,
-			address: emitter ? emitter(log.address as string) : log.address,
-			logIndex: Number(log.logIndex),
-		})),
+		logs: (editLogs ?? ((logs) => logs))(json.receipt.logs).map(
+			(log: Record<string, unknown>) => ({
+				...log,
+				address: emitter ? emitter(log.address as string) : log.address,
+				logIndex: Number(log.logIndex),
+			}),
+		),
 	}
 	return selectTransactionDescriptionEvents({
 		activityEvents: [],
@@ -78,6 +81,30 @@ describe('Tempo Cash Earn receipts', () => {
 						: address,
 			),
 		).not.toContain('Earned Interest')
+	})
+
+	test('a foreign token log from the distributor does not hide the interest', () => {
+		const share = '0x20c000000000000000000000baac91f6ca72f768'
+		expect(
+			describeFixture(
+				'earn-reward-batches',
+				'0x6ea2af3b1e68848291122dd512d5e952073147a0',
+				undefined,
+				(logs) => {
+					const first = logs.find(
+						(log) => (log.address as string).toLowerCase() === share,
+					)
+					return [
+						{
+							...first,
+							address: '0x3333333333333333333333333333333333333333',
+							logIndex: '0',
+						},
+						...logs,
+					]
+				},
+			),
+		).toEqual(['Earned Interest'])
 	})
 
 	test('without a holder the receipt keeps the operator batches', () => {

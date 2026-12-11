@@ -1,3 +1,5 @@
+import type { Address } from 'ox'
+
 /**
  * Earn reward distributors, with the vault they pay interest for and its
  * share token (the vault's earnShare()). Taken from the
@@ -57,4 +59,13 @@ export function isEarnInterestPayout(from: string, token: string): boolean {
 		KNOWN_EARN_DISTRIBUTORS.get(from.toLowerCase())?.share ===
 		token.toLowerCase()
 	)
+}
+
+/** The share token a known Earn distributor pays out, if it is known. */
+export function knownEarnShareOf(
+	distributor: string,
+): Address.Address | undefined {
+	return KNOWN_EARN_DISTRIBUTORS.get(distributor.toLowerCase())?.share as
+		| Address.Address
+		| undefined
 }

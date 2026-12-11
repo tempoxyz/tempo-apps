@@ -25,7 +25,10 @@ import {
 	getZonePortalId,
 	isZonePortalAddress as isDeterministicZonePortalAddress,
 } from '#lib/domain/zones'
-import { isEarnInterestPayout } from '#lib/domain/earn-distributors'
+import {
+	isEarnInterestPayout,
+	knownEarnShareOf,
+} from '#lib/domain/earn-distributors'
 import { decodeMemoForDisplay, isMppAttributionMemo } from '#lib/domain/memo'
 import { HexFormatter } from '#lib/formatting'
 import { findBurnAtTransfers } from '#lib/domain/tx-event-groups'
@@ -797,11 +800,16 @@ function createEarnReceiptSummary(
 			paidShares === undefined
 		)
 			return null
+		// A known distributor pays one share token; any token contract can log a
+		// Transfer from it, so don't guess from the first such log.
+		const knownShare = knownEarnShareOf(event.address)
 		const earnShare = events.find((candidate) => {
 			if (
 				candidate.eventName !== 'Transfer' &&
 				candidate.eventName !== 'TransferWithMemo'
 			)
+				return false
+			if (knownShare && !Address.isEqual(candidate.address, knownShare))
 				return false
 			const from = eventAddress(candidate, 'from')
 			return from ? Address.isEqual(from, event.address) : false
