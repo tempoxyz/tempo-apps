@@ -128,6 +128,32 @@ describe('Tempo Cash Earn receipts', () => {
 		).toEqual(['Distributed Earn Rewards', 'Distributed Earn Rewards'])
 	})
 
+	test('a receipt with thousands of forged batches stays fast to describe', () => {
+		const known = '0x53be019722acea7fff9091f15cb383b4e6dbb0c7'
+		const forged = '0x2222222222222222222222222222222222222222'
+		const started = performance.now()
+		const labels = describeFixture(
+			'earn-reward-batches',
+			'0x6ea2af3b1e68848291122dd512d5e952073147a0',
+			(address) => (address.toLowerCase() === known ? forged : address),
+			(logs) => {
+				const batch = logs.find(
+					(log) => (log.address as string).toLowerCase() === known,
+				)
+				if (!batch) throw new Error('fixture has no batch log')
+				return [
+					...logs,
+					...Array.from({ length: 3000 }, (_, index) => ({
+						...batch,
+						logIndex: logs.length + index,
+					})),
+				]
+			},
+		)
+		expect(labels).toContain('Distributed Earn Rewards')
+		expect(performance.now() - started).toBeLessThan(2000)
+	})
+
 	test('without a holder the receipt keeps the operator batches', () => {
 		expect(describeFixture('earn-reward-batches')).toEqual([
 			'Distributed Earn Rewards',

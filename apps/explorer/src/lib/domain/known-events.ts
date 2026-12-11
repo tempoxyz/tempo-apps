@@ -507,6 +507,44 @@ function createCardSpendSummary(
 	}
 }
 
+/**
+ * Sorted log indices of each distributor's BatchPushed logs, built once per
+ * receipt so a receipt with many batches stays fast to summarize.
+ */
+const batchLogIndexCache = new WeakMap<ParsedEvent[], Map<string, number[]>>()
+
+function batchLogIndices(
+	events: ParsedEvent[],
+	distributor: Address.Address,
+): number[] {
+	let byDistributor = batchLogIndexCache.get(events)
+	if (!byDistributor) {
+		byDistributor = new Map()
+		for (const candidate of events) {
+			if (candidate.eventName !== 'BatchPushed') continue
+			const key = addressKey(candidate.address)
+			const indices = byDistributor.get(key) ?? []
+			indices.push(candidate.logIndex ?? 0)
+			byDistributor.set(key, indices)
+		}
+		for (const indices of byDistributor.values()) indices.sort((a, b) => a - b)
+		batchLogIndexCache.set(events, byDistributor)
+	}
+	return byDistributor.get(addressKey(distributor)) ?? []
+}
+
+/** The position of the first sorted index greater than `target`. */
+function positionAfter(indices: number[], target: number): number {
+	let low = 0
+	let high = indices.length
+	while (low < high) {
+		const middle = (low + high) >> 1
+		if (indices[middle] <= target) low = middle + 1
+		else high = middle
+	}
+	return low
+}
+
 function createEarnReceiptSummary(
 	event: ParsedEvent,
 	events: ParsedEvent[],
@@ -814,23 +852,20 @@ function createEarnReceiptSummary(
 			const from = eventAddress(candidate, 'from')
 			return from ? Address.isEqual(from, event.address) : false
 		})?.address
-		// On an address page, show the holder's own share, not the whole batch.
-		// A transaction can push several batches: only this batch's payouts,
-		// logged after the previous batch, belong to it.
-		const previousBatch = events
-			.filter(
-				(candidate) =>
-					candidate.eventName === 'BatchPushed' &&
-					Address.isEqual(candidate.address, event.address) &&
-					(candidate.logIndex ?? 0) < (event.logIndex ?? 0),
-			)
-			.at(-1)?.logIndex
 		// Only a known distributor paying its own share token is the holder's
-		// interest: any contract can emit BatchPushed.
+		// interest: any contract can emit BatchPushed. Batch windows are only
+		// needed for that case, so other receipts skip them.
 		const interestTo =
 			holder && earnShare && isEarnInterestPayout(event.address, earnShare)
 				? holder
 				: undefined
+		// On an address page, show the holder's own share, not the whole batch.
+		// A transaction can push several batches: only this batch's payouts,
+		// logged after the previous batch, belong to it.
+		const batches =
+			interestTo && earnShare ? batchLogIndices(events, event.address) : []
+		const position = positionAfter(batches, (event.logIndex ?? 0) - 1)
+		const previousBatch = position > 0 ? batches[position - 1] : undefined
 		const share =
 			interestTo && earnShare
 				? events.find(
@@ -856,14 +891,6 @@ function createEarnReceiptSummary(
 		// already shows their interest, so this one adds nothing for them. A
 		// payout belongs to the first batch logged after it; one outside every
 		// batch's window belongs to none and hides nothing.
-		const batches = events
-			.filter(
-				(candidate) =>
-					candidate.eventName === 'BatchPushed' &&
-					Address.isEqual(candidate.address, event.address),
-			)
-			.map((candidate) => candidate.logIndex ?? 0)
-			.sort((a, b) => a - b)
 		const paidElsewhere =
 			interestTo &&
 			earnShare &&
@@ -883,7 +910,7 @@ function createEarnReceiptSummary(
 					)
 				)
 					return false
-				const owner = batches.find((index) => index > (candidate.logIndex ?? 0))
+				const owner = batches[positionAfter(batches, candidate.logIndex ?? 0)]
 				return owner !== undefined && owner !== (event.logIndex ?? 0)
 			})
 		if (paidElsewhere) return null
