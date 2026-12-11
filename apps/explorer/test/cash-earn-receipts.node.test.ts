@@ -107,6 +107,27 @@ describe('Tempo Cash Earn receipts', () => {
 		).toEqual(['Earned Interest'])
 	})
 
+	test('a payout outside every batch does not hide the batches', () => {
+		const holder = '0x6ea2af3b1e68848291122dd512d5e952073147a0'
+		const share = '0x20c000000000000000000000baac91f6ca72f768'
+		const topic = (address: string) => `0x${address.slice(2).padStart(64, '0')}`
+		expect(
+			describeFixture('earn-reward-batches', holder, undefined, (logs) => {
+				// Move the holder's payout after the last batch.
+				const payout = logs.find(
+					(log) =>
+						(log.address as string).toLowerCase() === share &&
+						(log.topics as string[])[2]?.toLowerCase() === topic(holder),
+				)
+				const last = Math.max(...logs.map((log) => Number(log.logIndex)))
+				return [
+					...logs.filter((log) => log !== payout),
+					{ ...payout, logIndex: String(last + 1) },
+				]
+			}),
+		).toEqual(['Distributed Earn Rewards', 'Distributed Earn Rewards'])
+	})
+
 	test('without a holder the receipt keeps the operator batches', () => {
 		expect(describeFixture('earn-reward-batches')).toEqual([
 			'Distributed Earn Rewards',

@@ -853,25 +853,39 @@ function createEarnReceiptSummary(
 				: undefined
 		const shareAmount = share ? eventBigInt(share, 'amount') : undefined
 		// The holder was paid in another batch of this transaction: that batch
-		// already shows their interest, so this one adds nothing for them.
+		// already shows their interest, so this one adds nothing for them. A
+		// payout belongs to the first batch logged after it; one outside every
+		// batch's window belongs to none and hides nothing.
+		const batches = events
+			.filter(
+				(candidate) =>
+					candidate.eventName === 'BatchPushed' &&
+					Address.isEqual(candidate.address, event.address),
+			)
+			.map((candidate) => candidate.logIndex ?? 0)
+			.sort((a, b) => a - b)
 		const paidElsewhere =
 			interestTo &&
 			earnShare &&
 			shareAmount === undefined &&
-			events.some(
-				(candidate) =>
-					(candidate.eventName === 'Transfer' ||
-						candidate.eventName === 'TransferWithMemo') &&
-					Address.isEqual(candidate.address, earnShare) &&
-					Address.isEqual(
+			events.some((candidate) => {
+				if (
+					(candidate.eventName !== 'Transfer' &&
+						candidate.eventName !== 'TransferWithMemo') ||
+					!Address.isEqual(candidate.address, earnShare) ||
+					!Address.isEqual(
 						eventAddress(candidate, 'from') ?? zeroAddress,
 						event.address,
-					) &&
-					Address.isEqual(
+					) ||
+					!Address.isEqual(
 						eventAddress(candidate, 'to') ?? zeroAddress,
 						interestTo,
-					),
-			)
+					)
+				)
+					return false
+				const owner = batches.find((index) => index > (candidate.logIndex ?? 0))
+				return owner !== undefined && owner !== (event.logIndex ?? 0)
+			})
 		if (paidElsewhere) return null
 		if (interestTo && earnShare && shareAmount !== undefined)
 			return {
