@@ -82,6 +82,7 @@ export type SerializedExecutionResult = {
 	gasUsed: Hex.Hex
 	returnData: Hex.Hex
 	logs: unknown[]
+	/** The block whose end state the calls ran against. */
 	blockHash?: Hex.Hex | undefined
 	blockNumber?: Hex.Hex | undefined
 	/** One entry per call. Length 1 for an ordinary single call. */
@@ -263,8 +264,8 @@ export async function fetchExecutionPanel(
 		error?: { code: number; message: string; data?: Hex.Hex }
 	}
 	type RpcBlockResult = {
-		hash?: Hex.Hex
 		number?: Hex.Hex
+		parentHash?: Hex.Hex
 		calls: RpcCallResult[]
 	}
 
@@ -304,8 +305,10 @@ export async function fetchExecutionPanel(
 		gasUsed: numberToHex(total),
 		returnData: last?.returnData ?? '0x',
 		logs: calls.flatMap((call) => call.logs),
-		blockHash: block.hash,
-		blockNumber: block.number,
+		// `eth_simulateV1` answers with the block it builds on top of the requested
+		// one. The calls ran against the end of its parent.
+		blockHash: block.parentHash,
+		blockNumber: block.number && numberToHex(OxHex.toBigInt(block.number) - 1n),
 		calls,
 	}
 }

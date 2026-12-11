@@ -4,7 +4,7 @@ Cloudflare Worker for browsing and downloading Tempo snapshots stored in R2. The
 
 ## Prerequisites
 
-- R2 bucket `tempo-node-snapshots` with public domain at `tempo-node-snapshots.tempoxyz.dev`
+- R2 bucket `tempo-node-snapshots` with public domain at `tempo-node-snapshots.tempoxyz.net`
 - Monorepo dependencies installed from the repository root with `pnpm install`
 
 ## Setup

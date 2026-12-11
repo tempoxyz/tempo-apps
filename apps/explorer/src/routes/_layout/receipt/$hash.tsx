@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers'
+import { env, waitUntil } from 'cloudflare:workers'
 import puppeteer from '@cloudflare/puppeteer'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import {
@@ -43,6 +43,8 @@ import {
 } from '#lib/og'
 import { getFeeTokenForChain } from '#lib/fee-token'
 import { withImmutableDataCache } from '#lib/server/immutable-data-cache'
+import { checkRateLimit } from '#lib/server/rate-limit'
+import * as ReceiptPdf from '#lib/server/receipt-pdf'
 import { fetchTransactionActivities } from '#lib/server/transaction-activities'
 import { getTempoChain, getWagmiConfig } from '#wagmi.config.ts'
 
@@ -331,8 +333,13 @@ export const Route = createFileRoute('/_layout/receipt/$hash')({
 				if (type === 'application/pdf') {
 					const data = await fetchReceiptDataForExport({ hash, rpcUrl })
 					if (!data) return receiptExportNotFound(type)
-					const browser = await puppeteer.launch(env.BROWSER)
-					const page = await browser.newPage()
+
+					// Each PDF runs a browser, so allow one export per IP per minute.
+					// Only receipts that exist count toward the limit.
+					const limited = await checkRateLimit(request, {
+						ip: env.RECEIPT_PDF_RATE_LIMITER,
+					})
+					if (limited) return ReceiptPdf.rateLimited({ accept, hash })
 
 					const forwardedHeaders = Object.fromEntries(
 						['authorization', 'cookie', 'accept-language'].flatMap((name) => {
@@ -340,25 +347,24 @@ export const Route = createFileRoute('/_layout/receipt/$hash')({
 							return value ? [[name, value]] : []
 						}),
 					)
-					if (Object.keys(forwardedHeaders).length > 0)
-						await page.setExtraHTTPHeaders(forwardedHeaders)
 
 					// Build the equivalent HTML URL, preserving existing query params
 					const htmlUrl = new URL(url.href)
 					htmlUrl.pathname = htmlUrl.pathname.replace(/\.pdf$/, '')
 					htmlUrl.searchParams.set('plain', '')
 
-					// Navigate to the HTML version of the receipt
-					await page.goto(htmlUrl.toString(), { waitUntil: 'networkidle0' })
-					await page.evaluate(() => document.fonts.ready.then(() => undefined))
-
-					// Generate PDF
-					const pdf = await page.pdf({
-						printBackground: true,
-						format: 'A4',
+					const rendering = ReceiptPdf.render({
+						browser: await puppeteer.launch(env.BROWSER),
+						headers: forwardedHeaders,
+						url: htmlUrl.toString(),
+						// The Total row and fiat fee appear only once the page has
+						// fetched the token list.
+						waitForResponses: ['/api/verified-tokens'],
 					})
-
-					await browser.close()
+					// A client that hangs up cancels this request. Keep the render
+					// running so it still closes its browser.
+					waitUntil(rendering.catch(() => {}))
+					const pdf = await rendering
 
 					return new Response(Buffer.from(pdf), {
 						headers: {

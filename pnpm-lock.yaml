@@ -166,8 +166,8 @@ catalogs:
       specifier: 21.0.4
       version: 21.0.4
     hono:
-      specifier: ^4.13.11
-      version: 4.13.14
+      specifier: ^4.13.23
+      version: 4.13.23
     hono-rate-limiter:
       specifier: ^0.5.3
       version: 0.5.3
@@ -273,13 +273,19 @@ overrides:
   brace-expansion@>=5: ^5.0.12
   yaml: ^2.8.3
   protobufjs: 7.6.6
-  '@modelcontextprotocol/sdk>@hono/node-server': ^2.1.5
+  '@modelcontextprotocol/sdk>@hono/node-server': ^2.1.6
   ws@>=8 <8.21.0: ^8.21.3
+  miniflare>ws@>=8.0.0 <8.23.0: 8.23.0
+  '@cloudflare/vite-plugin>ws@>=8.0.0 <8.23.0': 8.23.0
+  viem>ws@>=8.0.0 <8.23.0: 8.23.0
   zod@>=4 <4.6.6: ^4.6.7
   toml@<5.0.1: 5.0.1
-  glob@>=9.0.0 <14.0.2: 14.0.3
-  minimatch@>=5.0.0 <11.0.1: 11.0.3
-  wata>@hono/node-server: ^2.1.5
+  glob@>=9.0.0 <14.0.8: 14.0.8
+  minimatch@>=5.0.0 <11.0.10: 11.0.10
+  wata>@hono/node-server: ^2.1.6
+  '@modelcontextprotocol/sdk>hono': ^4.13.23
+  tapimo>@hono/node-server: ^2.1.6
+  vocs>@hono/node-server: ^2.1.6
   dockerode>uuid: 11.1.1
   '@esbuild-kit/core-utils>esbuild': 0.25.12
 
@@ -327,7 +333,7 @@ importers:
         version: 2.0.4(@logtape/logtape@2.0.4)
       '@logtape/hono':
         specifier: 'catalog:'
-        version: 2.0.4(@logtape/logtape@2.0.4)(hono@4.13.14)
+        version: 2.0.4(@logtape/logtape@2.0.4)(hono@4.13.23)
       '@logtape/logtape':
         specifier: 'catalog:'
         version: 2.0.4
@@ -345,10 +351,10 @@ importers:
         version: 0.45.2(@cloudflare/workers-types@5.20260928.1)(@libsql/client@0.17.2(bufferutil@4.1.0)(utf-8-validate@5.0.10))(@opentelemetry/api@1.9.0)(bun-types@1.3.11)(kysely@0.29.4)(pg@8.22.0)
       hono:
         specifier: 'catalog:'
-        version: 4.13.14
+        version: 4.13.23
       hono-rate-limiter:
         specifier: 'catalog:'
-        version: 0.5.3(hono@4.13.14)
+        version: 0.5.3(hono@4.13.23)
       ox:
         specifier: 'catalog:'
         version: 0.14.20(typescript@6.0.2)(zod@4.6.7)
@@ -370,7 +376,7 @@ importers:
         version: 2.4.10
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
-        version: 1.61.0(patch_hash=fd6372f2e06146103af5e95c1a8ec56c0e1e25abda5e97cc65b1ec0a20d9c960)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3))(wrangler@4.142.0(@cloudflare/workers-types@5.20260928.1)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10))
+        version: 1.61.0(patch_hash=fd6372f2e06146103af5e95c1a8ec56c0e1e25abda5e97cc65b1ec0a20d9c960)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3))(wrangler@4.142.0(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10))
       '@cloudflare/vitest-pool-workers':
         specifier: 'catalog:'
         version: 0.22.0(@cloudflare/workers-types@5.20260928.1)(@types/node@25.5.2)(@vitest/runner@4.1.12)(@vitest/snapshot@4.1.12)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vitest@4.1.12)
@@ -484,7 +490,7 @@ importers:
         version: 1.0.0-beta.4(typescript@6.0.3)
       hono:
         specifier: 'catalog:'
-        version: 4.13.14
+        version: 4.13.23
       lucide-react:
         specifier: 'catalog:'
         version: 1.48.0(react@19.2.5)
@@ -527,7 +533,7 @@ importers:
         version: 2.0.0
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
-        version: 1.61.0(patch_hash=fd6372f2e06146103af5e95c1a8ec56c0e1e25abda5e97cc65b1ec0a20d9c960)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3))(wrangler@4.142.0(@cloudflare/workers-types@5.20260928.1)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10))
+        version: 1.61.0(patch_hash=fd6372f2e06146103af5e95c1a8ec56c0e1e25abda5e97cc65b1ec0a20d9c960)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3))(wrangler@4.142.0(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10))
       '@cloudflare/vitest-pool-workers':
         specifier: 'catalog:'
         version: 0.22.0(@cloudflare/workers-types@5.20260928.1)(@types/node@25.5.2)(@vitest/runner@4.1.12)(@vitest/snapshot@4.1.12)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vitest@4.1.12)
@@ -617,7 +623,7 @@ importers:
     dependencies:
       '@hono/zod-validator':
         specifier: 'catalog:'
-        version: 0.7.6(hono@4.13.14)(zod@4.6.7)
+        version: 0.7.6(hono@4.13.23)(zod@4.6.7)
       '@tempo/llms':
         specifier: workspace:*
         version: link:../../packages/llms
@@ -626,7 +632,7 @@ importers:
         version: 0.18.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@types/react@19.2.14)(@wagmi/core@3.6.5)(express@5.2.1)(immer@11.2.9)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.7.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.2)(utf-8-validate@5.0.10)(zod@4.6.7))(wagmi@3.7.7)
       hono:
         specifier: 'catalog:'
-        version: 4.13.14
+        version: 4.13.23
       idxs:
         specifier: 'catalog:'
         version: 0.0.6(typescript@6.0.2)
@@ -645,7 +651,7 @@ importers:
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
-        version: 1.61.0(patch_hash=fd6372f2e06146103af5e95c1a8ec56c0e1e25abda5e97cc65b1ec0a20d9c960)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3))(wrangler@4.142.0(@cloudflare/workers-types@5.20260928.1)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10))
+        version: 1.61.0(patch_hash=fd6372f2e06146103af5e95c1a8ec56c0e1e25abda5e97cc65b1ec0a20d9c960)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3))(wrangler@4.142.0(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10))
       '@cloudflare/vitest-pool-workers':
         specifier: 'catalog:'
         version: 0.22.0(@cloudflare/workers-types@5.20260928.1)(@types/node@25.5.2)(@vitest/runner@4.1.12)(@vitest/snapshot@4.1.12)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vitest@4.1.12)
@@ -725,7 +731,13 @@ importers:
       accounts:
         specifier: 'catalog:'
         version: 0.18.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@types/react@19.2.14)(@wagmi/core@3.6.5)(express@5.2.1)(immer@11.2.9)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.7.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.2)(utf-8-validate@5.0.10)(zod@4.6.7))(wagmi@3.7.7)
+      ox:
+        specifier: 'catalog:'
+        version: 0.14.20(typescript@6.0.2)(zod@4.6.7)
     devDependencies:
+      '@cloudflare/vitest-pool-workers':
+        specifier: 'catalog:'
+        version: 0.22.0(@cloudflare/workers-types@5.20260928.1)(@types/node@25.5.2)(@vitest/runner@4.1.12)(@vitest/snapshot@4.1.12)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vitest@4.1.12)
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20260928.1
@@ -735,6 +747,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 6.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@25.5.2)(@vitest/coverage-istanbul@4.1.12)(@vitest/ui@4.1.12)(happy-dom@21.0.4(bufferutil@4.1.0)(utf-8-validate@5.0.10))(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3))
       wrangler:
         specifier: 'catalog:'
         version: 4.142.0(@cloudflare/workers-types@5.20260928.1)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)
@@ -783,7 +798,7 @@ importers:
     dependencies:
       hono:
         specifier: 'catalog:'
-        version: 4.13.14
+        version: 4.13.23
     devDependencies:
       '@cloudflare/vitest-pool-workers':
         specifier: 'catalog:'
@@ -808,7 +823,7 @@ importers:
     dependencies:
       '@hono/zod-validator':
         specifier: 'catalog:'
-        version: 0.7.6(hono@4.13.14)(zod@4.6.7)
+        version: 0.7.6(hono@4.13.23)(zod@4.6.7)
       '@takumi-rs/image-response':
         specifier: ^0.73.1
         version: 0.73.1
@@ -817,7 +832,7 @@ importers:
         version: 0.73.1
       hono:
         specifier: 'catalog:'
-        version: 4.13.14
+        version: 4.13.23
       ox:
         specifier: 'catalog:'
         version: 0.14.20(typescript@6.0.3)(zod@4.6.7)
@@ -842,7 +857,7 @@ importers:
     dependencies:
       hono:
         specifier: 'catalog:'
-        version: 4.13.14
+        version: 4.13.23
     devDependencies:
       '@biomejs/biome':
         specifier: 'catalog:'
@@ -864,7 +879,7 @@ importers:
     dependencies:
       hono:
         specifier: 'catalog:'
-        version: 4.13.14
+        version: 4.13.23
     devDependencies:
       '@biomejs/biome':
         specifier: 'catalog:'
@@ -892,7 +907,7 @@ importers:
     dependencies:
       hono:
         specifier: 'catalog:'
-        version: 4.13.14
+        version: 4.13.23
       svgo:
         specifier: ^4.1.0
         version: 4.1.0
@@ -905,7 +920,7 @@ importers:
         version: 2.4.10
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
-        version: 1.61.0(patch_hash=fd6372f2e06146103af5e95c1a8ec56c0e1e25abda5e97cc65b1ec0a20d9c960)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3))(wrangler@4.142.0(@cloudflare/workers-types@5.20260928.1)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10))
+        version: 1.61.0(patch_hash=fd6372f2e06146103af5e95c1a8ec56c0e1e25abda5e97cc65b1ec0a20d9c960)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3))(wrangler@4.142.0(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10))
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20260928.1
@@ -936,13 +951,13 @@ importers:
     devDependencies:
       '@hono/zod-validator':
         specifier: 'catalog:'
-        version: 0.7.6(hono@4.13.14)(zod@4.6.7)
+        version: 0.7.6(hono@4.13.23)(zod@4.6.7)
       '@types/node':
         specifier: 'catalog:'
         version: 25.5.2
       hono:
         specifier: 'catalog:'
-        version: 4.13.14
+        version: 4.13.23
       vitest:
         specifier: 'catalog:'
         version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@25.5.2)(@vitest/coverage-istanbul@4.1.12)(@vitest/ui@4.1.12)(happy-dom@21.0.4(bufferutil@4.1.0)(utf-8-validate@5.0.10))(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3))
@@ -1926,8 +1941,8 @@ packages:
     peerDependencies:
       vue: ^3.2.0
 
-  '@hono/node-server@2.1.5':
-    resolution: {integrity: sha512-MgP/I06GdvsilDspMk/qmRzpk8LOUStP6jFAbSRi40W09DhoyUn+Mj7eyKICPqeYKybOjVFLVIAQzvu1bfIa7Q==}
+  '@hono/node-server@2.1.11':
+    resolution: {integrity: sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==}
     engines: {node: '>=20'}
     peerDependencies:
       hono: ^4 || ^5.0.0-0
@@ -2137,8 +2152,8 @@ packages:
     resolution: {integrity: sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==}
     engines: {node: '>=18.0.0'}
 
-  '@isaacs/nonrecursive-glob-match@1.0.3':
-    resolution: {integrity: sha512-SI7kyKHq4XXDRozw+r9GlRZkia1ZkFrpLW98r2IC2Bpr8YkFGE3fvjzmxCG0x78A++69HmDNrDvSMYBZmHGpKA==}
+  '@isaacs/nonrecursive-glob-match@1.1.0':
+    resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
 
   '@istanbuljs/schema@0.1.6':
     resolution: {integrity: sha512-+Sg6GCR/wy1oSmQDFq4LQDAhm3ETKnorxN+y5nbLULOR3P0c14f2Wurzj3/xqPXtasLFfHd5iRFQ7AJt4KH2cw==}
@@ -5109,8 +5124,8 @@ packages:
   cross-fetch@4.1.0:
     resolution: {integrity: sha512-uKm5PU+MHTootlWEY+mZ4vvXoCn4fLQxT9dSc1sXVMSFkINTJVN8cAQROpwcKm8bJ/c7rgZVIBWzH5T78sNZZw==}
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   css-select@6.0.0:
@@ -5763,8 +5778,8 @@ packages:
   github-slugger@2.0.0:
     resolution: {integrity: sha512-IaOQ9puYtjrkq7Y0Ygl9KDZnrf/aiUJYUpVf89y8kyaxbRG7Y1SrX/jaumrv81vc61+kiMempujsM3Yw7w5qcw==}
 
-  glob@14.0.3:
-    resolution: {integrity: sha512-A1vjIwC3qpdCso45Iw127gnp7sPhqgY8lUQhDrArIs+GbmfaaVPFuoyy7WyLT9EPZCRZ7j7aLdwUhQmHWesEow==}
+  glob@14.0.8:
+    resolution: {integrity: sha512-w68coPgTFGTQL94gtdcEn5pStLRCySYfa4ixIAjvGPBt5mAsLGc4idY61sWUiy8SO3EfZ10UPzAgcnSikzYh7g==}
     engines: {node: 18 || 20 || >=22}
 
   globals@17.4.0:
@@ -5909,8 +5924,8 @@ packages:
       unstorage:
         optional: true
 
-  hono@4.13.14:
-    resolution: {integrity: sha512-yhRLQ21U6qa9Hsu2N7Qcbh8tE+WKEcoErjIo56LeSGiGXGp9sA7UpE86Ui9uexb61KakiGwuHMn2QdV7w6i6kQ==}
+  hono@4.13.23:
+    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
     engines: {node: '>=16.9.0'}
 
   hookable@6.1.1:
@@ -6622,9 +6637,9 @@ packages:
     resolution: {integrity: sha512-UP3qIeQKHba59GHxBqD8H2GateacluT4vrjIpqEgH78kCSUxdu8jA0f7MH7ftRSAnnB1oOvEsDtav3xevQDbpQ==}
     engines: {node: '>=22.0.0'}
 
-  minimatch@11.0.3:
-    resolution: {integrity: sha512-iny/40PEGkNJQ5/Pv6z3nm6FbRAby32GeZRjCUJk2WnNDbgPSTcdI+DDvLqsgBdD4cD5sMtMheqPPnehCCa8Nw==}
-    engines: {node: 18 || 20 || >=22}
+  minimatch@11.0.10:
+    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
+    engines: {node: 20 || >=22}
 
   minipass@7.1.3:
     resolution: {integrity: sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==}
@@ -8522,20 +8537,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.21.0:
-    resolution: {integrity: sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
-  ws@8.22.0:
-    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
+  ws@8.23.0:
+    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -9066,7 +9069,7 @@ snapshots:
     optionalDependencies:
       workerd: 1.20261006.1
 
-  '@cloudflare/vite-plugin@1.61.0(patch_hash=fd6372f2e06146103af5e95c1a8ec56c0e1e25abda5e97cc65b1ec0a20d9c960)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3))(wrangler@4.142.0(@cloudflare/workers-types@5.20260928.1)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10))':
+  '@cloudflare/vite-plugin@1.61.0(patch_hash=fd6372f2e06146103af5e95c1a8ec56c0e1e25abda5e97cc65b1ec0a20d9c960)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3))(wrangler@4.142.0(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10))':
     dependencies:
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20260926.1)
       miniflare: 5.20260926.0-alpha(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)
@@ -9074,7 +9077,7 @@ snapshots:
       vite: 8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3)
       workerd: 1.20260926.1
       wrangler: 4.142.0(@cloudflare/workers-types@5.20260928.1)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)
-      ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     transitivePeerDependencies:
       - '@types/node'
       - bufferutil
@@ -9569,18 +9572,18 @@ snapshots:
       '@tanstack/vue-virtual': 3.13.33(vue@3.5.44(typescript@6.0.3))
       vue: 3.5.44(typescript@6.0.3)
 
-  '@hono/node-server@2.1.5(hono@4.13.14)':
+  '@hono/node-server@2.1.11(hono@4.13.23)':
     dependencies:
-      hono: 4.13.14
+      hono: 4.13.23
 
-  '@hono/standard-validator@0.2.2(@standard-schema/spec@1.1.0)(hono@4.13.14)':
+  '@hono/standard-validator@0.2.2(@standard-schema/spec@1.1.0)(hono@4.13.23)':
     dependencies:
       '@standard-schema/spec': 1.1.0
-      hono: 4.13.14
+      hono: 4.13.23
 
-  '@hono/zod-validator@0.7.6(hono@4.13.14)(zod@4.6.7)':
+  '@hono/zod-validator@0.7.6(hono@4.13.23)(zod@4.6.7)':
     dependencies:
-      hono: 4.13.14
+      hono: 4.13.23
       zod: 4.6.7
 
   '@iconify-json/lucide@1.2.118':
@@ -9730,7 +9733,7 @@ snapshots:
     dependencies:
       minipass: 7.1.3
 
-  '@isaacs/nonrecursive-glob-match@1.0.3': {}
+  '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
   '@istanbuljs/schema@0.1.6': {}
 
@@ -9884,7 +9887,7 @@ snapshots:
   '@libsql/isomorphic-ws@0.1.5(bufferutil@4.1.0)(utf-8-validate@5.0.10)':
     dependencies:
       '@types/ws': 8.18.2
-      ws: 8.22.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -9915,10 +9918,10 @@ snapshots:
     dependencies:
       '@logtape/logtape': 2.0.4
 
-  '@logtape/hono@2.0.4(@logtape/logtape@2.0.4)(hono@4.13.14)':
+  '@logtape/hono@2.0.4(@logtape/logtape@2.0.4)(hono@4.13.23)':
     dependencies:
       '@logtape/logtape': 2.0.4
-      hono: 4.13.14
+      hono: 4.13.23
 
   '@logtape/logtape@2.0.4': {}
 
@@ -9976,17 +9979,17 @@ snapshots:
 
   '@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7)':
     dependencies:
-      '@hono/node-server': 2.1.5(hono@4.13.14)
+      '@hono/node-server': 2.1.11(hono@4.13.23)
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
       cors: 2.8.6
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       express: 5.2.1
       express-rate-limit: 8.5.2(express@5.2.1)
-      hono: 4.13.14
+      hono: 4.13.23
       jose: 6.2.3
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -10781,7 +10784,7 @@ snapshots:
       '@sentry/cli': 2.58.5
       dotenv: 16.6.1
       find-up: 5.0.0
-      glob: 14.0.3
+      glob: 14.0.8
       magic-string: 0.30.21
     transitivePeerDependencies:
       - encoding
@@ -11409,7 +11412,7 @@ snapshots:
 
   '@tanstack/devtools-event-bus@0.4.1(bufferutil@4.1.0)(utf-8-validate@5.0.10)':
     dependencies:
-      ws: 8.22.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -12181,7 +12184,7 @@ snapshots:
 
   '@wagmi/connectors@8.2.0(@wagmi/core@3.6.5)(accounts@0.18.0)(typescript@6.0.3)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))':
     dependencies:
-      '@wagmi/core': 3.6.5(@tanstack/query-core@5.105.0)(@types/react@19.2.14)(accounts@0.18.0)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(use-sync-external-store@1.4.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))
+      '@wagmi/core': 3.6.5(@tanstack/query-core@5.105.0)(@types/react@19.2.14)(accounts@0.18.0)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(use-sync-external-store@1.7.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))
       viem: 0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7)
     optionalDependencies:
       accounts: 0.18.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@types/react@19.2.14)(@wagmi/core@3.6.5)(express@5.2.1)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(use-sync-external-store@1.7.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))(wagmi@3.7.7)
@@ -12220,6 +12223,22 @@ snapshots:
       - use-sync-external-store
 
   '@wagmi/core@3.6.5(@tanstack/query-core@5.105.0)(@types/react@19.2.14)(accounts@0.18.0)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(use-sync-external-store@1.4.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))':
+    dependencies:
+      eventemitter3: 5.0.1
+      mipd: 0.0.7(typescript@6.0.3)
+      viem: 0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7)
+      zustand: 5.0.0(@types/react@19.2.14)(immer@11.2.9)(react@19.2.5)(use-sync-external-store@1.4.0(react@19.2.5))
+    optionalDependencies:
+      '@tanstack/query-core': 5.105.0
+      accounts: 0.18.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@types/react@19.2.14)(@wagmi/core@3.6.5)(express@5.2.1)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(use-sync-external-store@1.7.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))(wagmi@3.7.7)
+      typescript: 6.0.3
+    transitivePeerDependencies:
+      - '@types/react'
+      - immer
+      - react
+      - use-sync-external-store
+
+  '@wagmi/core@3.6.5(@tanstack/query-core@5.105.0)(@types/react@19.2.14)(accounts@0.18.0)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(use-sync-external-store@1.7.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))':
     dependencies:
       eventemitter3: 5.0.1
       mipd: 0.0.7(typescript@6.0.3)
@@ -12266,18 +12285,18 @@ snapshots:
 
   accounts@0.15.3(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@types/react@19.2.14)(@wagmi/core@3.6.5)(express@5.2.1)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(use-sync-external-store@1.7.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))(wagmi@3.7.7):
     dependencies:
-      hono: 4.13.14
+      hono: 4.13.23
       idb-keyval: 6.2.2
       jose: 6.2.3
       mipd: 0.0.7(typescript@6.0.3)
-      mppx: 0.8.9(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.14)(typescript@6.0.3)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))
+      mppx: 0.8.9(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.23)(typescript@6.0.3)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))
       ox: 0.14.59(typescript@6.0.3)(zod@4.6.7)
       wata: 0.4.0(react@19.2.5)(typescript@6.0.3)
       webauthx: 0.1.2(typescript@6.0.3)(zod@4.6.7)
       zod: 4.6.7
       zustand: 5.0.13(@types/react@19.2.14)(immer@11.2.9)(react@19.2.5)(use-sync-external-store@1.7.0(react@19.2.5))
     optionalDependencies:
-      '@wagmi/core': 3.6.5(@tanstack/query-core@5.105.0)(@types/react@19.2.14)(accounts@0.18.0)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(use-sync-external-store@1.4.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))
+      '@wagmi/core': 3.6.5(@tanstack/query-core@5.105.0)(@types/react@19.2.14)(accounts@0.18.0)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(use-sync-external-store@1.7.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))
       react: 19.2.5
       viem: 0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7)
       wagmi: 3.7.7(@tanstack/query-core@5.105.0)(@tanstack/react-query@5.105.0(@types/react@19.2.14)(react@19.2.5))(@types/react@19.2.14)(accounts@0.18.0)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))
@@ -12293,11 +12312,11 @@ snapshots:
 
   accounts@0.18.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@types/react@19.2.14)(@wagmi/core@3.6.5)(express@5.2.1)(immer@11.2.9)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.7.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.2)(utf-8-validate@5.0.10)(zod@4.6.7))(wagmi@3.7.7):
     dependencies:
-      hono: 4.13.14
+      hono: 4.13.23
       idb-keyval: 6.2.2
       jose: 6.2.3
       mipd: 0.0.7(typescript@6.0.2)
-      mppx: 0.9.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.14)(typescript@6.0.2)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.2)(utf-8-validate@5.0.10)(zod@4.6.7))
+      mppx: 0.9.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.23)(typescript@6.0.2)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.2)(utf-8-validate@5.0.10)(zod@4.6.7))
       ox: 0.14.34(typescript@6.0.2)(zod@4.6.7)
       wata: 0.4.0(react@19.2.5)(typescript@6.0.2)
       webauthx: 0.1.2(typescript@6.0.2)(zod@4.6.7)
@@ -12326,18 +12345,18 @@ snapshots:
 
   accounts@0.18.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@types/react@19.2.14)(@wagmi/core@3.6.5)(express@5.2.1)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(use-sync-external-store@1.7.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))(wagmi@3.7.7):
     dependencies:
-      hono: 4.13.14
+      hono: 4.13.23
       idb-keyval: 6.2.2
       jose: 6.2.3
       mipd: 0.0.7(typescript@6.0.3)
-      mppx: 0.9.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.14)(typescript@6.0.3)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))
+      mppx: 0.9.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.23)(typescript@6.0.3)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))
       ox: 0.14.34(typescript@6.0.3)(zod@4.6.7)
       wata: 0.4.0(react@19.2.5)(typescript@6.0.3)
       webauthx: 0.1.2(typescript@6.0.3)(zod@4.6.7)
       zod: 4.6.7
       zustand: 5.0.13(@types/react@19.2.14)(immer@11.2.9)(react@19.2.5)(use-sync-external-store@1.7.0(react@19.2.5))
     optionalDependencies:
-      '@wagmi/core': 3.6.5(@tanstack/query-core@5.105.0)(@types/react@19.2.14)(accounts@0.18.0)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(use-sync-external-store@1.4.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))
+      '@wagmi/core': 3.6.5(@tanstack/query-core@5.105.0)(@types/react@19.2.14)(accounts@0.18.0)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(use-sync-external-store@1.7.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))
       react: 19.2.5
       viem: 0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7)
       wagmi: 3.7.7(@tanstack/query-core@5.105.0)(@tanstack/react-query@5.105.0(@types/react@19.2.14)(react@19.2.5))(@types/react@19.2.14)(accounts@0.18.0)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))
@@ -12414,7 +12433,7 @@ snapshots:
 
   archiver-utils@5.0.2:
     dependencies:
-      glob: 14.0.3
+      glob: 14.0.8
       graceful-fs: 4.2.11
       is-stream: 2.0.1
       lazystream: 1.0.1
@@ -12779,7 +12798,7 @@ snapshots:
       - encoding
     optional: true
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -13237,7 +13256,7 @@ snapshots:
   execa@9.6.1:
     dependencies:
       '@sindresorhus/merge-streams': 4.0.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       figures: 6.1.0
       get-stream: 9.0.1
       human-signals: 8.0.1
@@ -13418,9 +13437,9 @@ snapshots:
 
   github-slugger@2.0.0: {}
 
-  glob@14.0.3:
+  glob@14.0.8:
     dependencies:
-      minimatch: 11.0.3
+      minimatch: 11.0.10
       minipass: 7.1.3
       path-scurry: 3.0.0
 
@@ -13451,7 +13470,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.22.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -13651,21 +13670,21 @@ snapshots:
 
   highlight.js@11.11.1: {}
 
-  hono-openapi@1.3.0(@hono/standard-validator@0.2.2(@standard-schema/spec@1.1.0)(hono@4.13.14))(@standard-community/standard-json@0.3.5(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(quansync@0.2.11)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7))(@standard-community/standard-openapi@0.2.9(@standard-community/standard-json@0.3.5(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(quansync@0.2.11)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7))(@standard-schema/spec@1.1.0)(openapi-types@12.1.3)(zod@4.6.7))(@types/json-schema@7.0.15)(hono@4.13.14)(openapi-types@12.1.3):
+  hono-openapi@1.3.0(@hono/standard-validator@0.2.2(@standard-schema/spec@1.1.0)(hono@4.13.23))(@standard-community/standard-json@0.3.5(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(quansync@0.2.11)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7))(@standard-community/standard-openapi@0.2.9(@standard-community/standard-json@0.3.5(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(quansync@0.2.11)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7))(@standard-schema/spec@1.1.0)(openapi-types@12.1.3)(zod@4.6.7))(@types/json-schema@7.0.15)(hono@4.13.23)(openapi-types@12.1.3):
     dependencies:
       '@standard-community/standard-json': 0.3.5(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(quansync@0.2.11)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7)
       '@standard-community/standard-openapi': 0.2.9(@standard-community/standard-json@0.3.5(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(quansync@0.2.11)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7))(@standard-schema/spec@1.1.0)(openapi-types@12.1.3)(zod@4.6.7)
       '@types/json-schema': 7.0.15
       openapi-types: 12.1.3
     optionalDependencies:
-      '@hono/standard-validator': 0.2.2(@standard-schema/spec@1.1.0)(hono@4.13.14)
-      hono: 4.13.14
+      '@hono/standard-validator': 0.2.2(@standard-schema/spec@1.1.0)(hono@4.13.23)
+      hono: 4.13.23
 
-  hono-rate-limiter@0.5.3(hono@4.13.14):
+  hono-rate-limiter@0.5.3(hono@4.13.23):
     dependencies:
-      hono: 4.13.14
+      hono: 4.13.23
 
-  hono@4.13.14: {}
+  hono@4.13.23: {}
 
   hookable@6.1.1: {}
 
@@ -13821,9 +13840,9 @@ snapshots:
 
   isexe@2.0.0: {}
 
-  isows@1.0.7(ws@8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)):
+  isows@1.0.7(ws@8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)):
     dependencies:
-      ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
 
   istanbul-lib-coverage@3.2.2: {}
 
@@ -14574,7 +14593,7 @@ snapshots:
       sharp: 0.35.5(@types/node@25.5.2)
       undici: 7.30.1
       workerd: 1.20260815.1
-      ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -14587,7 +14606,7 @@ snapshots:
       sharp: 0.35.5(@types/node@25.5.2)
       undici: 7.30.1
       workerd: 1.20260926.1
-      ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -14600,16 +14619,16 @@ snapshots:
       sharp: 0.35.5(@types/node@25.5.2)
       undici: 7.30.1
       workerd: 1.20261006.1
-      ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
       - bufferutil
       - utf-8-validate
 
-  minimatch@11.0.3:
+  minimatch@11.0.10:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.0.3
+      '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.0.12
 
   minipass@7.1.3: {}
@@ -14641,7 +14660,7 @@ snapshots:
       pkg-types: 1.3.1
       ufo: 1.6.4
 
-  mppx@0.8.9(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.14)(typescript@6.0.3)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7)):
+  mppx@0.8.9(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.23)(typescript@6.0.3)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7)):
     dependencies:
       '@stripe/stripe-js': 9.9.0
       eventsource-parser: 3.1.0
@@ -14652,11 +14671,11 @@ snapshots:
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7)
       express: 5.2.1
-      hono: 4.13.14
+      hono: 4.13.23
     transitivePeerDependencies:
       - typescript
 
-  mppx@0.9.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.14)(typescript@6.0.2)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.2)(utf-8-validate@5.0.10)(zod@4.6.7)):
+  mppx@0.9.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.23)(typescript@6.0.2)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.2)(utf-8-validate@5.0.10)(zod@4.6.7)):
     dependencies:
       '@stripe/stripe-js': 9.13.0
       eventsource-parser: 3.1.1
@@ -14667,11 +14686,11 @@ snapshots:
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7)
       express: 5.2.1
-      hono: 4.13.14
+      hono: 4.13.23
     transitivePeerDependencies:
       - typescript
 
-  mppx@0.9.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.14)(typescript@6.0.3)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7)):
+  mppx@0.9.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.23)(typescript@6.0.3)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7)):
     dependencies:
       '@stripe/stripe-js': 9.13.0
       eventsource-parser: 3.1.1
@@ -14682,7 +14701,7 @@ snapshots:
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7)
       express: 5.2.1
-      hono: 4.13.14
+      hono: 4.13.23
     transitivePeerDependencies:
       - typescript
 
@@ -15319,7 +15338,7 @@ snapshots:
 
   readdir-glob@1.1.3:
     dependencies:
-      minimatch: 11.0.3
+      minimatch: 11.0.10
 
   readdirp@5.1.1: {}
 
@@ -15558,7 +15577,7 @@ snapshots:
 
   rimraf@6.1.3:
     dependencies:
-      glob: 14.0.3
+      glob: 14.0.8
       package-json-from-dist: 1.0.1
 
   rolldown@1.2.16:
@@ -16013,15 +16032,15 @@ snapshots:
 
   tapimo@https://pkg.pr.new/tempoxyz/api/tapimo@500(a5c5efad8a5002b3b7f4424bc3f59c37):
     dependencies:
-      '@hono/node-server': 2.1.5(hono@4.13.14)
-      '@hono/standard-validator': 0.2.2(@standard-schema/spec@1.1.0)(hono@4.13.14)
+      '@hono/node-server': 2.1.11(hono@4.13.23)
+      '@hono/standard-validator': 0.2.2(@standard-schema/spec@1.1.0)(hono@4.13.23)
       accounts: 0.15.3(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@types/react@19.2.14)(@wagmi/core@3.6.5)(express@5.2.1)(immer@11.2.9)(react@19.2.5)(typescript@6.0.3)(use-sync-external-store@1.7.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))(wagmi@3.7.7)
-      hono: 4.13.14
-      hono-openapi: 1.3.0(@hono/standard-validator@0.2.2(@standard-schema/spec@1.1.0)(hono@4.13.14))(@standard-community/standard-json@0.3.5(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(quansync@0.2.11)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7))(@standard-community/standard-openapi@0.2.9(@standard-community/standard-json@0.3.5(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(quansync@0.2.11)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7))(@standard-schema/spec@1.1.0)(openapi-types@12.1.3)(zod@4.6.7))(@types/json-schema@7.0.15)(hono@4.13.14)(openapi-types@12.1.3)
+      hono: 4.13.23
+      hono-openapi: 1.3.0(@hono/standard-validator@0.2.2(@standard-schema/spec@1.1.0)(hono@4.13.23))(@standard-community/standard-json@0.3.5(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(quansync@0.2.11)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7))(@standard-community/standard-openapi@0.2.9(@standard-community/standard-json@0.3.5(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(quansync@0.2.11)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7))(@standard-schema/spec@1.1.0)(openapi-types@12.1.3)(zod@4.6.7))(@types/json-schema@7.0.15)(hono@4.13.23)(openapi-types@12.1.3)
       incur: 0.4.19
       jose: 6.2.3
       kysely: 0.29.4
-      mppx: 0.8.9(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.14)(typescript@6.0.3)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))
+      mppx: 0.8.9(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.23)(typescript@6.0.3)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7))
       nanoid: 5.1.16
       ox: 0.14.30(typescript@6.0.3)(zod@4.6.7)
       pg: 8.22.0
@@ -16155,7 +16174,7 @@ snapshots:
   tempo.ts@0.14.2(typescript@6.0.2)(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.2)(utf-8-validate@5.0.10)(zod@4.6.7))(zod@4.6.7):
     dependencies:
       '@remix-run/fetch-router': 0.17.0
-      ox: 0.14.20(typescript@6.0.2)(zod@4.6.7)
+      ox: 0.14.59(typescript@6.0.2)(zod@4.6.7)
     optionalDependencies:
       viem: 0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.2)(utf-8-validate@5.0.10)(zod@4.6.7)
     transitivePeerDependencies:
@@ -16517,9 +16536,9 @@ snapshots:
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@6.0.2)(zod@4.6.7)
-      isows: 1.0.7(ws@8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10))
+      isows: 1.0.7(ws@8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10))
       ox: 0.14.59(typescript@6.0.2)(zod@4.6.7)
-      ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     optionalDependencies:
       typescript: 6.0.2
     transitivePeerDependencies:
@@ -16534,9 +16553,9 @@ snapshots:
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@6.0.3)(zod@4.6.7)
-      isows: 1.0.7(ws@8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10))
+      isows: 1.0.7(ws@8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10))
       ox: 0.14.59(typescript@6.0.3)(zod@4.6.7)
-      ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     optionalDependencies:
       typescript: 6.0.3
     transitivePeerDependencies:
@@ -16609,7 +16628,7 @@ snapshots:
     dependencies:
       '@base-ui/react': 1.6.0(@date-fns/tz@1.5.0)(@types/react@19.2.14)(date-fns@4.4.0)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
       '@codesandbox/sandpack-react': 2.20.0(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
-      '@hono/node-server': 2.1.5(hono@4.13.14)
+      '@hono/node-server': 2.1.11(hono@4.13.23)
       '@iconify-json/lucide': 1.2.118
       '@iconify-json/ri': 1.2.10
       '@iconify-json/simple-icons': 1.2.91
@@ -16647,7 +16666,7 @@ snapshots:
       extend: 3.0.2
       github-slugger: 2.0.0
       hast-util-to-jsx-runtime: 2.3.6
-      hono: 4.13.14
+      hono: 4.13.23
       image-size: 2.0.4
       lz-string: 1.5.0
       magic-string: 0.30.21
@@ -16798,10 +16817,10 @@ snapshots:
 
   wata@0.4.0(react@19.2.5)(typescript@6.0.2):
     dependencies:
-      '@hono/node-server': 2.1.5(hono@4.13.14)
+      '@hono/node-server': 2.1.11(hono@4.13.23)
       '@noble/ciphers': 2.2.0
       '@noble/hashes': 2.2.0
-      hono: 4.13.14
+      hono: 4.13.23
       ox: 0.14.59(typescript@6.0.2)(zod@4.6.7)
       zod: 4.6.7
     optionalDependencies:
@@ -16811,10 +16830,10 @@ snapshots:
 
   wata@0.4.0(react@19.2.5)(typescript@6.0.3):
     dependencies:
-      '@hono/node-server': 2.1.5(hono@4.13.14)
+      '@hono/node-server': 2.1.11(hono@4.13.23)
       '@noble/ciphers': 2.2.0
       '@noble/hashes': 2.2.0
-      hono: 4.13.14
+      hono: 4.13.23
       ox: 0.14.59(typescript@6.0.3)(zod@4.6.7)
       zod: 4.6.7
     optionalDependencies:
@@ -16960,12 +16979,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10):
-    optionalDependencies:
-      bufferutil: 4.1.0
-      utf-8-validate: 5.0.10
-
-  ws@8.22.0(bufferutil@4.1.0)(utf-8-validate@5.0.10):
+  ws@8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10):
     optionalDependencies:
       bufferutil: 4.1.0
       utf-8-validate: 5.0.10

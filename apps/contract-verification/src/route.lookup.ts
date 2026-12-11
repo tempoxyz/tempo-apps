@@ -968,7 +968,11 @@ lookupRoute
 			// Build stdJsonOutput (partial - what we have stored)
 			const stdJsonOutput = {
 				contracts: {
-					[row.fullyQualifiedName.split(':')[0] ?? '']: {
+					// Contract names hold no colon, so the path is everything before the last one.
+					[row.fullyQualifiedName.slice(
+						0,
+						row.fullyQualifiedName.lastIndexOf(':'),
+					)]: {
 						[row.contractName]: {
 							abi: artifacts.abi,
 							metadata:

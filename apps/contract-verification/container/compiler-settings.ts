@@ -77,8 +77,10 @@ function outputsFor(selector: string): VerificationOutput[] {
 /** Most contract entries a built output selection keeps; real inputs select far fewer. */
 export const MAX_SELECTED_CONTRACTS = 1_024
 
-/** Outputs every selected contract gets, since a verification job always reads them. */
+/** Outputs every selected contract gets, since a verification job always reads and stores them. */
 const REQUIRED_OUTPUTS: readonly VerificationOutput[] = [
+	'abi',
+	'metadata',
 	'evm.bytecode.object',
 	'evm.bytecode.linkReferences',
 	'evm.deployedBytecode.object',
@@ -99,7 +101,7 @@ function contractOutputs(selectors: unknown[]): VerificationOutput[] {
 /**
  * Builds the output selection for a compile. It keeps the files and contracts the caller selected,
  * so only those are code-generated, and limits each contract's outputs to the ones a verification
- * job reads, always including the bytecode it compares. File-level outputs (such as the AST) are
+ * job reads, always including the ABI, metadata and bytecode it stores and compares. File-level outputs (such as the AST) are
  * dropped. A caller that selects no contract, or more than MAX_SELECTED_CONTRACTS of them, gets
  * every output for every contract.
  */

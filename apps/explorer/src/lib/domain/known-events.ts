@@ -373,71 +373,94 @@ type RouterSpentArgs = {
 	change: bigint
 }
 
-/** The Zone router's \`Spent\` for a card program, in the same receipt. */
-function findRouterSpent(
-	events: ParsedEvent[],
-	program: Address.Address,
-): (ParsedEvent & { args: RouterSpentArgs }) | undefined {
-	return events.find(
-		(candidate): candidate is ParsedEvent & { args: RouterSpentArgs } =>
-			candidate.eventName === 'Spent' &&
-			Address.isEqual(
-				(candidate.args as Partial<RouterSpentArgs>).spender ?? zeroAddress,
-				program,
-			),
-	)
+type RouterSpent = ParsedEvent & { args: RouterSpentArgs }
+
+/**
+ * Each card program's Zone router `Spent` in the receipt (the first one per
+ * spender), keyed by the lowercased program address.
+ */
+function routerSpentByProgram(events: ParsedEvent[]): Map<string, RouterSpent> {
+	const bySpender = new Map<string, RouterSpent>()
+	for (const event of events) {
+		if (event.eventName !== 'Spent') continue
+		const spender = (event.args as Partial<RouterSpentArgs>).spender
+		if (typeof spender !== 'string') continue
+		const key = spender.toLowerCase()
+		if (!bySpender.has(key)) bySpender.set(key, event as RouterSpent)
+	}
+	return bySpender
+}
+
+function withdrawalHopKey(
+	portal: string,
+	token: string,
+	amount: bigint,
+): string {
+	return `${portal.toLowerCase()}:${token.toLowerCase()}:${amount}`
 }
 
 /**
  * The transfers a card spend moves through its program and Zone router: the
  * input in, the payment out and the change back. The card spend summary and
  * the Zone withdrawal and deposit already show them, so the receipt hides them.
+ *
+ * Runs in linear time over the receipt's events: the programs, routers and
+ * withdrawal hops are collected into sets first, then each transfer is
+ * checked against them once.
  */
-function findCardSpendTransferIndices(events: ParsedEvent[]): Set<number> {
+function findCardSpendTransferIndices(
+	events: ParsedEvent[],
+	routerSpents: Map<string, RouterSpent>,
+): Set<number> {
 	const indices = new Set<number>()
+	const hidden = new Set<string>()
+	const routers = new Set<string>()
 	for (const spend of events) {
 		if (spend.eventName !== 'CardSpent') continue
-		const program = spend.address
-		const router = findRouterSpent(events, program)?.address
-		// The portal pays a callback withdrawal through the Zone messenger, so
-		// its first hop names neither the router nor the program.
-		const withdrawals = router
-			? events.flatMap((event) => {
-					if (event.eventName !== 'WithdrawalProcessed') return []
-					const args = event.args as {
-						to?: Address.Address
-						token?: Address.Address
-						amount?: bigint
-					}
-					if (!args.to || !args.token || args.amount === undefined) return []
-					if (!Address.isEqual(args.to, router)) return []
-					return [
-						{ portal: event.address, token: args.token, amount: args.amount },
-					]
-				})
-			: []
-		for (const [index, event] of events.entries()) {
-			if (!isTransferEvent(event)) continue
-			const { from, to, amount } = event.args
-			const touches = (address: Address.Address | undefined) =>
-				address !== undefined &&
-				(Address.isEqual(from, address) || Address.isEqual(to, address))
-			const isWithdrawalHop = withdrawals.some(
-				(withdrawal) =>
-					Address.isEqual(from, withdrawal.portal) &&
-					Address.isEqual(event.address, withdrawal.token) &&
-					amount === withdrawal.amount,
+		const program = spend.address.toLowerCase()
+		hidden.add(program)
+		const router = routerSpents.get(program)?.address.toLowerCase()
+		if (!router) continue
+		hidden.add(router)
+		routers.add(router)
+	}
+	if (hidden.size === 0) return indices
+
+	// The portal pays a callback withdrawal through the Zone messenger, so
+	// its first hop names neither the router nor the program.
+	const withdrawalHops = new Set<string>()
+	if (routers.size > 0)
+		for (const event of events) {
+			if (event.eventName !== 'WithdrawalProcessed') continue
+			const args = event.args as {
+				to?: Address.Address
+				token?: Address.Address
+				amount?: bigint
+			}
+			if (!args.to || !args.token || args.amount === undefined) continue
+			if (!routers.has(args.to.toLowerCase())) continue
+			withdrawalHops.add(
+				withdrawalHopKey(event.address, args.token, args.amount),
 			)
-			if (touches(program) || touches(router) || isWithdrawalHop)
-				indices.add(index)
 		}
+
+	const isHidden = (address: unknown) =>
+		typeof address === 'string' && hidden.has(address.toLowerCase())
+	for (const [index, event] of events.entries()) {
+		if (!isTransferEvent(event)) continue
+		const { from, to, amount } = event.args
+		const isWithdrawalHop =
+			withdrawalHops.size > 0 &&
+			typeof from === 'string' &&
+			withdrawalHops.has(withdrawalHopKey(from, event.address, amount))
+		if (isHidden(from) || isHidden(to) || isWithdrawalHop) indices.add(index)
 	}
 	return indices
 }
 
 function createCardSpendSummary(
 	event: ParsedEvent,
-	events: ParsedEvent[],
+	routerSpents: Map<string, RouterSpent>,
 	createAmount: CreateAmount,
 ): KnownEvent | null {
 	if (event.eventName !== 'CardSpent') return null
@@ -453,7 +476,9 @@ function createCardSpendSummary(
 	]
 	if (sharesUsed > 0n)
 		note.push(['Earn shares used', { type: 'number', value: sharesUsed }])
-	const routerSpent = isPrivate ? findRouterSpent(events, program) : undefined
+	const routerSpent = isPrivate
+		? routerSpents.get(program.toLowerCase())
+		: undefined
 	if (routerSpent && routerSpent.args.change > 0n)
 		note.push([
 			'Change to Zone',
@@ -2225,6 +2250,53 @@ function createDetectors(
 			return null
 		},
 
+		configurableAccount(event: ParsedEvent) {
+			const { eventName, args } = event
+
+			if (
+				eventName !== 'AccountUpgraded' &&
+				eventName !== 'ConfigurableAccountConfigUpdated'
+			)
+				return null
+
+			if (!Address.isEqual(event.address, Addresses.configurableAccount))
+				return null
+
+			const owners = args.owners as readonly {
+				owner: Address.Address
+				weight: number
+			}[]
+			const note: Array<[label: string, value: KnownEventPart]> = [
+				['Threshold', { type: 'number', value: args.threshold }],
+				...owners.map(
+					({ owner, weight }) =>
+						[
+							`Signer (weight ${weight})`,
+							{ type: 'account', value: owner },
+						] as [string, KnownEventPart],
+				),
+			]
+
+			if (eventName === 'AccountUpgraded')
+				return {
+					type: 'account upgraded',
+					parts: [
+						{ type: 'action', value: 'Upgrade to Configurable Account' },
+						{ type: 'account', value: args.account },
+					],
+					note,
+				}
+
+			return {
+				type: 'account config updated',
+				parts: [
+					{ type: 'action', value: 'Update Account Signers' },
+					{ type: 'account', value: args.account },
+				],
+				note: [['Version', { type: 'number', value: args.version }], ...note],
+			}
+		},
+
 		accountKeychain(event: ParsedEvent) {
 			const { eventName, args } = event
 
@@ -2786,6 +2858,7 @@ export function parseKnownEvent(
 		detectors.receivePolicyGuard(event) ||
 		detectors.feeManager(event) ||
 		detectors.nonce(event) ||
+		detectors.configurableAccount(event) ||
 		detectors.accountKeychain(event) ||
 		detectors.feeAmm(event) ||
 		detectors.streamChannel(event) ||
@@ -3416,7 +3489,11 @@ export function parseKnownEvents(
 		swapIndices.add(idx2)
 	}
 
-	const cardSpendTransferIndices = findCardSpendTransferIndices(dedupedEvents)
+	const cardSpendRouterSpents = routerSpentByProgram(dedupedEvents)
+	const cardSpendTransferIndices = findCardSpendTransferIndices(
+		dedupedEvents,
+		cardSpendRouterSpents,
+	)
 
 	const streamChannelIndices = new Set<number>()
 	const hasStreamChannelEvents = dedupedEvents.some((event) =>
@@ -3491,10 +3568,11 @@ export function parseKnownEvents(
 			detectors.receivePolicyGuard(event) ||
 			detectors.feeManager(event) ||
 			detectors.nonce(event) ||
+			detectors.configurableAccount(event) ||
 			detectors.accountKeychain(event) ||
 			detectors.feeAmm(event) ||
 			detectors.streamChannel(event) ||
-			createCardSpendSummary(event, dedupedEvents, createAmount) ||
+			createCardSpendSummary(event, cardSpendRouterSpents, createAmount) ||
 			createEarnReceiptSummary(
 				event,
 				dedupedEvents,

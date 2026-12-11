@@ -7,15 +7,19 @@ import type { DexPoolToken } from '#lib/dex-pools'
  * propAMM pools (tempoxyz/propAMM): permissioned venues where one market
  * maker trades its own inventory with approved takers. v1 pools are
  * DirectPropAMM contracts priced by an oracle; a v2 venue serves many pairs
- * from one inventory at a mid its maker posts.
+ * from one inventory at a mid its maker posts; a managed pool
+ * (ManagedDirectPropAMM) serves many pairs from one inventory, each priced
+ * by its own oracle like a v1 pool.
  *
  * Pools are listed rather than discovered: anyone can deploy a contract that
  * emits propAMM events, so only these are shown.
  */
+export type PropAmmVersion = 'v1' | 'v2' | 'managed'
+
 export type PropAmmPoolConfig = {
-	version: 'v1' | 'v2'
+	version: PropAmmVersion
 	address: Address
-	/** The pair's index on a v2 venue; 0 for a v1 pool. */
+	/** The pair's index on a v2 venue or managed pool; 0 for a v1 pool. */
 	pairIndex: number
 	/** A v2 pair's tokens (IVenue.pair), which its maker's quotes name. */
 	base?: Address
@@ -25,6 +29,18 @@ export type PropAmmPoolConfig = {
 export const propAmmPools: Record<number, readonly PropAmmPoolConfig[]> = {
 	// Tempo mainnet.
 	4217: [
+		{
+			// USDY/USDC.e, oracle-managed
+			version: 'managed',
+			address: '0x05322360d9df60c0edb89390899a743e598b99f2',
+			pairIndex: 0,
+		},
+		{
+			// PRIME/USDC.e, oracle-managed
+			version: 'managed',
+			address: '0x05322360d9df60c0edb89390899a743e598b99f2',
+			pairIndex: 1,
+		},
 		{
 			// EURC.e/OUSD
 			version: 'v2',
@@ -199,11 +215,11 @@ export function poolKey(pool: { address: string; pairIndex: number }): string {
 /**
  * - live: takes fills at a current price.
  * - paused: the owner or guardian paused the pool, or halted the venue.
- * - closed: the v2 pair admits no takers.
+ * - closed: the v2 or managed pair admits no takers.
  * - expired: the v2 maker's quote ran past its validity.
  * - off: the v2 maker switched both sides off.
  * - bids_only, asks_only: the v2 maker switched one side off.
- * - stale: the v1 oracle price is older than the pool accepts.
+ * - stale: the v1 or managed oracle price is older than the pool accepts.
  * - unknown: the state couldn't be read.
  */
 export type PropAmmState =
@@ -247,7 +263,7 @@ export const stateIntent: Record<
 
 export type PropAmmPool = {
 	key: string
-	version: 'v1' | 'v2'
+	version: PropAmmVersion
 	address: Address
 	pairIndex: number
 	base: DexPoolToken
@@ -369,6 +385,21 @@ export function v1State(input: {
 	if (input.priceAt === null || input.maxOracleAge === null) return 'unknown'
 	if (input.now - input.priceAt > input.maxOracleAge) return 'stale'
 	return 'live'
+}
+
+/** A managed pool's pair: paused pool-wide, closed per pair, priced by its oracle. */
+export function managedState(input: {
+	paused: boolean
+	access: number
+	priceAt: number | null
+	maxOracleAge: number | null
+	now: number
+}): PropAmmState {
+	// A removed or unknown pair reads as all zeros.
+	if (input.access === 0) return 'unknown'
+	if (input.paused) return 'paused'
+	if (input.access === ACCESS_CLOSED) return 'closed'
+	return v1State({ ...input, paused: false })
 }
 
 export type PropAmmTotals = {

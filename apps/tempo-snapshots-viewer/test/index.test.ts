@@ -377,6 +377,64 @@ describe('published data', () => {
 		})
 	})
 
+	it('lists a manifest whose component is a per-file archive set', async () => {
+		const bucket = new FakeBucket()
+		const sst = (id: string) => `shared/42431/rocksdb_indices/${id}.tar.zst`
+		addModularSnapshot(bucket, 'tempo-42431-200-1700000000', {
+			chain_id: 42431,
+			block: 200,
+			timestamp: 1700000000,
+			components: {
+				state: { file: 'state.tar.zst', size: 1_000_000_000 },
+				rocksdb_indices: {
+					archives: [
+						{ file: sst('000001-a'), size: 2_000_000_000 },
+						{ file: sst('000002-b'), size: 3_000_000_000 },
+					],
+				},
+			},
+		})
+		bucket.set(sst('000001-a'), 'archive')
+		bucket.set(sst('000002-b'), 'archive')
+
+		const api = await (await request(bucket, '/api/snapshots')).json()
+
+		expect(api).toMatchObject([
+			{
+				chainId: '42431',
+				block: 200,
+				size: 6_000_000_000,
+				components: expect.arrayContaining([
+					expect.objectContaining({
+						name: 'rocksdb_indices',
+						size: 5_000_000_000,
+					}),
+				]),
+			},
+		])
+	})
+
+	it('skips a per-file manifest whose last archive is missing', async () => {
+		const bucket = new FakeBucket()
+		addModularSnapshot(bucket, 'tempo-42431-200-1700000000', {
+			chain_id: 42431,
+			block: 200,
+			timestamp: 1700000000,
+			components: {
+				state: { file: 'state.tar.zst', size: 1 },
+				rocksdb_indices: {
+					archives: [
+						{ file: 'shared/42431/rocksdb_indices/x.tar.zst', size: 1 },
+					],
+				},
+			},
+		})
+
+		const api = await (await request(bucket, '/api/snapshots')).json()
+
+		expect(api).toEqual([])
+	})
+
 	it('rescans the bucket when no index entry is valid', async () => {
 		const bucket = new FakeBucket()
 		setIndex(bucket, [null, null])

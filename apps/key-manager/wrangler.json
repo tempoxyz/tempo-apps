@@ -29,5 +29,9 @@
 			"id": "e85119e27c5c4a0287f94077730423cf"
 		}
 	],
+	"durable_objects": {
+		"bindings": [{ "name": "KEY_COORDINATOR", "class_name": "KeyCoordinator" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["KeyCoordinator"] }],
 	"routes": [{ "pattern": "keys.tempo.xyz", "custom_domain": true }]
 }

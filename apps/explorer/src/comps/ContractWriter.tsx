@@ -8,6 +8,8 @@ import { encodeFunctionData } from 'viem'
 import { useConnection, useWriteContract } from 'wagmi'
 import { cx } from '#lib/css'
 import {
+	bindFunction,
+	getFunctionKey,
 	getFunctionSelector,
 	getInputType,
 	getPlaceholder,
@@ -64,7 +66,7 @@ export function ContractWriter(props: ContractWriter.Props) {
 		<div className="flex flex-col gap-[12px]">
 			{writeFunctions.map((fn) => (
 				<WriteContractFunction
-					key={`${fn.name}-${key}-${fn.inputs?.length}`}
+					key={`${getFunctionKey(fn)}-${key}`}
 					address={address}
 					abi={abi}
 					fn={fn}
@@ -104,6 +106,10 @@ function WriteContractFunction(props: {
 	fn: WriteFunction
 }) {
 	const { fn } = props
+	const bound = React.useMemo(
+		() => bindFunction(fn, props.abi),
+		[fn, props.abi],
+	)
 	// Arguments are kept by position and the native amount on its own, so no
 	// parameter name (`value`, empty, missing or repeated) can share a field
 	// with another argument or with the amount sent.
@@ -149,15 +155,15 @@ function WriteContractFunction(props: {
 		if (allInputsFilled && !parsedArgs.error)
 			try {
 				return encodeFunctionData({
-					abi: props.abi,
-					functionName: fn.name,
+					abi: bound.abi,
+					functionName: bound.functionName,
 					args: parsedArgs.args,
 				})
 			} catch {
 				// Fall through to the selector.
 			}
 		return selector as Hex
-	}, [allInputsFilled, parsedArgs, props.abi, fn.name, selector])
+	}, [allInputsFilled, parsedArgs, bound, selector])
 
 	const { linkNotifying, handleCopyPermalink } = useCopyPermalink({
 		fragment: fnId,
@@ -276,8 +282,8 @@ function WriteContractFunction(props: {
 							onClick={() =>
 								writeContract.mutate({
 									address: props.address,
-									abi: props.abi,
-									functionName: fn.name,
+									abi: bound.abi,
+									functionName: bound.functionName,
 									args: parsedArgs.args,
 									value: isPayable
 										? nativeValue

@@ -49,6 +49,13 @@ rm -f "$client"/fonts/*/README.md
 
 # A pull request's Cloudflare Preview never serves the Worker's custom domains,
 # and the broker refuses a preview configuration that names any.
+#
+# A Preview also keeps the broker's exact binding checks (see
+# cloudflare-deploy-broker#298), so it may bind only the rate limits its
+# policy entry pins: production's REQUESTS, SIMULATE, ASN and GLOBAL limiters.
+# Production claims any other rate-limit namespace on its own deploy, with no
+# policy change. Leave those out of the Preview: the explorer treats a missing
+# limiter as no limit.
 if [[ "${EXPLORER_PREVIEW:-}" == "1" ]]; then
 	node --input-type=module -e '
 		import { readFileSync, writeFileSync } from "node:fs"
@@ -56,6 +63,16 @@ if [[ "${EXPLORER_PREVIEW:-}" == "1" ]]; then
 		const config = JSON.parse(readFileSync(path, "utf8"))
 		delete config.route
 		config.routes = []
+		const previewRateLimits = new Set([
+			"REQUESTS_RATE_LIMITER",
+			"SIMULATE_RATE_LIMITER",
+			"ASN_RATE_LIMITER",
+			"GLOBAL_RATE_LIMITER",
+		])
+		if (Array.isArray(config.ratelimits))
+			config.ratelimits = config.ratelimits.filter(({ name }) =>
+				previewRateLimits.has(name),
+			)
 		writeFileSync(path, JSON.stringify(config))
 	'
 fi

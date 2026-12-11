@@ -140,7 +140,7 @@ export const docs = {
 	'/tokens': {
 		title: 'Tokens',
 		description:
-			'Discovered TIP-20 tokens with symbol, name, currency, holders, address, and creation time.',
+			'Discovered TIP-20 tokens with symbol, name, currency, current supply, holders, and address.',
 		params: { page: 'Page number.' },
 	},
 	'/dex/$from/$to': {
@@ -347,7 +347,7 @@ export const docs = {
 		description: 'Role holders and configuration of a TIP-20 token.',
 		params: {
 			address: 'Token address.',
-			chainId: 'Chain ID. Defaults to the explorer’s chain.',
+			chainId: 'Ignored. Always uses the deployment chain.',
 		},
 	}),
 	'/api/verified-tokens': {

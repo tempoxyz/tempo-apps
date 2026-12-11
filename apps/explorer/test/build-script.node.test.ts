@@ -89,6 +89,32 @@ describe('build.sh', () => {
 		})
 	})
 
+	it('keeps only the rate limits a pull request preview may bind', () => {
+		const limiter = (name: string, namespace_id: string) => ({
+			name,
+			namespace_id,
+			simple: { limit: 1, period: 60 },
+		})
+		const ratelimits = [
+			limiter('REQUESTS_RATE_LIMITER', '5111'),
+			limiter('SIMULATE_RATE_LIMITER', '5112'),
+			limiter('ASN_RATE_LIMITER', '5113'),
+			limiter('GLOBAL_RATE_LIMITER', '5114'),
+			limiter('RECEIPT_PDF_RATE_LIMITER', '5115'),
+		]
+		const files = {
+			'client/robots.txt': '',
+			'server/wrangler.json': JSON.stringify({
+				...JSON.parse(serverConfig),
+				ratelimits,
+			}),
+		}
+		expect(build(files).config().ratelimits).toEqual(ratelimits)
+		const preview = build(files, { EXPLORER_PREVIEW: '1' })
+		expect(preview.result.status).toBe(0)
+		expect(preview.config().ratelimits).toEqual(ratelimits.slice(0, 4))
+	})
+
 	it('fails when a file .assetsignore lists is in dist/client', () => {
 		const { result, exists } = build({
 			'client/.assetsignore': 'wrangler.json\n.dev.vars\n',

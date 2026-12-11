@@ -9,6 +9,8 @@ import { cx } from '#lib/css'
 import { ellipsis } from '#lib/chars'
 import {
 	formatOutputValue,
+	bindFunction,
+	getFunctionKey,
 	getFunctionSelector,
 	getInputFunctions,
 	getInputType,
@@ -187,7 +189,7 @@ export function ContractReader(props: {
 			{/* Functions without inputs - show as static values */}
 			{noInputFunctions.map((fn) => (
 				<StaticReadFunction
-					key={`${fn.name}-${fn.inputs?.length ?? 0}-${address}`}
+					key={`${getFunctionKey(fn)}-${address}`}
 					address={address}
 					abi={abi}
 					fn={fn}
@@ -197,7 +199,7 @@ export function ContractReader(props: {
 			{/* Functions with inputs - show as expandable forms */}
 			{inputFunctions.map((fn) => (
 				<DynamicReadFunction
-					key={`${fn.name}-${key}-${fn.inputs?.length}`}
+					key={`${getFunctionKey(fn)}-${key}`}
 					address={address}
 					abi={abi}
 					fn={fn}
@@ -264,12 +266,7 @@ function StaticReadFunction(props: {
 
 	const hasOutputs = Array.isArray(fn.outputs) && fn.outputs.length > 0
 
-	// For unnamed functions (selector-only), create an ABI with the selector as name
-	// so viem can look up the function entry
-	const effectiveAbi = React.useMemo(
-		() => (fn.name ? abi : [{ ...fn, name: fnId }]),
-		[abi, fn, fnId],
-	)
+	const bound = React.useMemo(() => bindFunction(fn, abi), [fn, abi])
 
 	const {
 		data: typedResult,
@@ -279,9 +276,11 @@ function StaticReadFunction(props: {
 		refetch: typedRefetch,
 	} = useReadContract({
 		address,
-		abi: effectiveAbi,
-		functionName: fnId,
+		abi: bound.abi,
+		functionName: bound.functionName,
 		args: [],
+		// wagmi leaves `abi` out of the query key; keep overloads apart.
+		scopeKey: getFunctionKey(fn),
 		query: { enabled: mounted && hasOutputs },
 	})
 
@@ -290,14 +289,14 @@ function StaticReadFunction(props: {
 		if (hasOutputs) return undefined
 		try {
 			return encodeFunctionData({
-				abi: effectiveAbi,
-				functionName: fnId,
+				abi: bound.abi,
+				functionName: bound.functionName,
 				args: [],
 			})
 		} catch {
 			return undefined
 		}
-	}, [effectiveAbi, fnId, hasOutputs])
+	}, [bound, hasOutputs])
 
 	const {
 		data: rawResult,
@@ -470,10 +469,7 @@ function DynamicReadFunction(props: {
 
 	const hasOutputs = Array.isArray(fn.outputs) && fn.outputs.length > 0
 
-	const effectiveAbi = React.useMemo(
-		() => (fn.name ? abi : [{ ...fn, name: fnId }]),
-		[abi, fn, fnId],
-	)
+	const bound = React.useMemo(() => bindFunction(fn, abi), [fn, abi])
 
 	const {
 		data: typedResult,
@@ -482,9 +478,11 @@ function DynamicReadFunction(props: {
 		refetch: typedRefetch,
 	} = useReadContract({
 		address,
-		abi: effectiveAbi,
-		functionName: fnId,
+		abi: bound.abi,
+		functionName: bound.functionName,
 		args: parsedArgs.args,
+		// wagmi leaves `abi` out of the query key; keep overloads apart.
+		scopeKey: getFunctionKey(fn),
 		query: {
 			enabled: allInputsFilled && !parsedArgs.error && hasOutputs,
 		},
@@ -495,14 +493,14 @@ function DynamicReadFunction(props: {
 		if (hasOutputs || !allInputsFilled || parsedArgs.error) return undefined
 		try {
 			return encodeFunctionData({
-				abi: effectiveAbi,
-				functionName: fnId,
+				abi: bound.abi,
+				functionName: bound.functionName,
 				args: parsedArgs.args,
 			})
 		} catch {
 			return undefined
 		}
-	}, [effectiveAbi, fnId, hasOutputs, allInputsFilled, parsedArgs])
+	}, [bound, hasOutputs, allInputsFilled, parsedArgs])
 
 	const {
 		data: rawResult,

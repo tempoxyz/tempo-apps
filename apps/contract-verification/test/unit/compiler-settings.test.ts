@@ -73,6 +73,7 @@ describe('verificationOutputSelection', () => {
 			'src/Token.sol': {
 				Token: [
 					'abi',
+					'metadata',
 					'evm.bytecode.object',
 					'evm.bytecode.linkReferences',
 					'evm.deployedBytecode.object',
@@ -84,11 +85,16 @@ describe('verificationOutputSelection', () => {
 		})
 	})
 
-	it('always selects the bytecode a job compares', () => {
-		expect(verificationOutputSelection({ '*': { '*': ['abi'] } })).toEqual({
+	it('always selects the ABI, metadata and bytecode a job stores', () => {
+		expect(
+			verificationOutputSelection({
+				'*': { '*': ['evm.bytecode.object', 'evm.deployedBytecode.object'] },
+			}),
+		).toEqual({
 			'*': {
 				'*': [
 					'abi',
+					'metadata',
 					'evm.bytecode.object',
 					'evm.bytecode.linkReferences',
 					'evm.deployedBytecode.object',

@@ -1,0 +1,137 @@
+[
+	{
+		"version": "0.2.0",
+		"asset": "vyper.0.2.0+commit.d2c0c87.linux",
+		"sha256": "4e5670abcc6dd67737e7f92b1188d9b993746bc07fdce8f8bafffb011a1ef316"
+	},
+	{
+		"version": "0.2.1",
+		"asset": "vyper.0.2.1+commit.cac3d7d.linux",
+		"sha256": "0eeda7afebbfd8c8bddd4126dfcfb92f7b4505196a0220ef624a3f90789ac290"
+	},
+	{
+		"version": "0.2.2",
+		"asset": "vyper.0.2.2+commit.337c2ef.linux",
+		"sha256": "d23c62a42eece51cba68b1423b201a98b866a457385bd9535d83cac24751c812"
+	},
+	{
+		"version": "0.2.3",
+		"asset": "vyper.0.2.3+commit.006968f.linux",
+		"sha256": "a27ed62a4ac03213d6b918fdf967c86bb70d3738d7bb05d20d7604e6512e2f07"
+	},
+	{
+		"version": "0.2.4",
+		"asset": "vyper.0.2.4+commit.7949850.linux",
+		"sha256": "e7cbe92d6a1734bcd489051812d80c3fbcd14cd1df8638b781af0e5251036f12"
+	},
+	{
+		"version": "0.2.5",
+		"asset": "vyper.0.2.5+commit.a0c561c.linux",
+		"sha256": "1a202f239f332a6f88db6127082e4316d813c257040df90a78436afb5b586d08"
+	},
+	{
+		"version": "0.2.6",
+		"asset": "vyper.0.2.6+commit.35467d5.linux",
+		"sha256": "a21b0bf59bc7f53ebc6f33ce3bdddb79cf2cef534245dcd1e9a2797ad15750da"
+	},
+	{
+		"version": "0.2.7",
+		"asset": "vyper.0.2.7+commit.0b3f3b3.linux",
+		"sha256": "dfd121138238b2efa698d5747f72beb2f02e43767b844ab2a6b311d121efc16c"
+	},
+	{
+		"version": "0.2.8",
+		"asset": "vyper.0.2.8+commit.069936f.linux",
+		"sha256": "c6d5644546d8712bf11579812e680a99fb181c767d75e30371ad46ec3d8e7994"
+	},
+	{
+		"version": "0.2.11",
+		"asset": "vyper.0.2.11+commit.5db35ef.linux",
+		"sha256": "ac10f8a7d5a02b0ad67e70a52a66f5532647e763cb2255bf466b772a09cc1a70"
+	},
+	{
+		"version": "0.2.12",
+		"asset": "vyper.0.2.12+commit.2c6842c.linux",
+		"sha256": "ee5b828e65546b43907cb3ddb0a1e12b9a146f8fc921825f12a3deea5c2da643"
+	},
+	{
+		"version": "0.2.15",
+		"asset": "vyper.0.2.15+commit.6e7dba7.linux",
+		"sha256": "d115253c05e5f629ef8ba2a781fcd60f3dbfb994863c1ffc6e6c00b03c81fdb2"
+	},
+	{
+		"version": "0.2.16",
+		"asset": "vyper.0.2.16+commit.59e1bdd.linux",
+		"sha256": "111340f714f537eb0ec4fc05335caf00e2e3ca4f354784bc6c7fb97d5678a529"
+	},
+	{
+		"version": "0.3.0",
+		"asset": "vyper.0.3.0+commit.8a23feb.linux",
+		"sha256": "9a511ee7fa01a8b8f4cbee4be5efc793592b8b4060b14115e33769ddedfd38a6"
+	},
+	{
+		"version": "0.3.1",
+		"asset": "vyper.0.3.1.linux",
+		"sha256": "80e272d9266be85ba6fe4bdcf0705292069b1b2bd29133e807e98f061909858c"
+	},
+	{
+		"version": "0.3.2",
+		"asset": "vyper.0.3.2+commit.3b6a4117.linux",
+		"sha256": "7101527cc0976468a07087e98438e88e372c02002a5b8c8c6c411517176c2592"
+	},
+	{
+		"version": "0.3.3",
+		"asset": "vyper.0.3.3+commit.48e326f0.linux",
+		"sha256": "0529bd9ee5ad692774085219ba71ccc147a6bb397b3769f50321250502f347bb"
+	},
+	{
+		"version": "0.3.4",
+		"asset": "vyper.0.3.4+commit.f31f0ec4.linux",
+		"sha256": "9821a075a87b9da70fec082d9c209c6dae37066338c3f4fb5cc4965cde870bfa"
+	},
+	{
+		"version": "0.3.6",
+		"asset": "vyper.0.3.6+commit.4a2124d0.linux",
+		"sha256": "c7086c7995d52a53bbc8c7dfdb45390f714c07332bf6bb321b488983f4a6cc67"
+	},
+	{
+		"version": "0.3.7",
+		"asset": "vyper.0.3.7+commit.6020b8bb.linux",
+		"sha256": "00fe707d385952d66c2eefd61fc4c69c293a1496a1618b463244dd985dc12540"
+	},
+	{
+		"version": "0.3.8",
+		"asset": "vyper.0.3.8+commit.036f1536.linux",
+		"sha256": "3413920cbb8f01149eb276aebc988b4eead3b1e821aaba467716dc0d9e3366b5"
+	},
+	{
+		"version": "0.3.9",
+		"asset": "vyper.0.3.9+commit.66b96705.linux",
+		"sha256": "72470456d4e387950e58a3f5af97482c76cfe8753e5f7df63a50b3a9712e4fc8"
+	},
+	{
+		"version": "0.3.10",
+		"asset": "vyper.0.3.10+commit.91361694.linux",
+		"sha256": "df50fe2d8f5c305abbefb589bcea14019dd3f1012ed1baa717035167a6ddc1c5"
+	},
+	{
+		"version": "0.4.0",
+		"asset": "vyper.0.4.0+commit.e9db8d9f.linux",
+		"sha256": "dab657bd826f1db92e54eb92d87f5efc8808fce40805dfe4cfbf416958fae019"
+	},
+	{
+		"version": "0.4.1",
+		"asset": "vyper.0.4.1+commit.8a93dd27.linux",
+		"sha256": "34453e1132163c44482112e95c4e1558a633e2d16c2a7d2361ac32e42de1d4e6"
+	},
+	{
+		"version": "0.4.2",
+		"asset": "vyper.0.4.2+commit.c216787f.linux",
+		"sha256": "7cc4214671dc78db8a3962f103bead22dd76b55ee370d6d333122e7f3368f4fa"
+	},
+	{
+		"version": "0.4.3",
+		"asset": "vyper.0.4.3+commit.bff19ea2.linux",
+		"sha256": "c986ec370f18d20ee8f8607b25c504c2795d73211662a05c3a1114a6320db0db"
+	}
+]

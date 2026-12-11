@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib'
 
 import solarBuilds from './solar-builds.json' with { type: 'json' }
 import solarDownloads from './solar-downloads.json' with { type: 'json' }
+import vyperDownloads from './vyper-downloads.json' with { type: 'json' }
 
 const GITHUB_BASE_URL = 'https://github.com'
 
@@ -13,6 +14,10 @@ const SOLC_GITHUB_RELEASES_URL = `${GITHUB_BASE_URL}/argotorg/solidity/releases/
 const VYPER_CACHE_DIR = '/tmp/vyper-cache'
 const VYPER_GITHUB_RELEASES_URL = `${GITHUB_BASE_URL}/vyperlang/vyper/releases/download`
 
+// A download, body included, that takes longer fails, so a stalled install shared by concurrent
+// requests is dropped and the next request starts over instead of waiting on it.
+const DOWNLOAD_TIMEOUT_MS = 120_000
+
 export async function getSolcPath(requestedVersion: string) {
 	await NodeFS.mkdir(SOLC_CACHE_DIR, { recursive: true })
 
@@ -20,22 +25,22 @@ export async function getSolcPath(requestedVersion: string) {
 	const [tagVersion] = version.split('+')
 
 	const fsPath = `${SOLC_CACHE_DIR}/solc-${version}`
+	return installOnce(fsPath, () => downloadSolc(version, tagVersion ?? version))
+}
 
-	// 2. If we already have it, reuse
-	try {
-		const stat = await Bun.file(fsPath).stat()
-		if (stat?.size && stat.size > 0) return fsPath
-	} catch {
-		// fall through to download
-	}
-
+async function downloadSolc(
+	version: string,
+	tagVersion: string,
+): Promise<Uint8Array> {
 	// 3. Download solc: try GitHub releases first, then fall back to solc-bin mirror.
 	// GitHub: https://github.com/argotorg/solidity/releases/download/v${tagVersion}/solc-static-linux
 	// Mirror: https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v${version}
 	let response: Response
 
 	const githubUrl = `${SOLC_GITHUB_RELEASES_URL}/v${tagVersion}/solc-static-linux`
-	response = await fetch(githubUrl)
+	response = await fetch(githubUrl, {
+		signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+	})
 
 	if (!response.ok) {
 		console.warn(
@@ -43,7 +48,9 @@ export async function getSolcPath(requestedVersion: string) {
 		)
 
 		const binariesUrl = `${SOLC_BINARIES_URL}/linux-amd64/solc-linux-amd64-v${version}`
-		const fallbackResponse = await fetch(binariesUrl)
+		const fallbackResponse = await fetch(binariesUrl, {
+			signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+		})
 
 		if (!fallbackResponse.ok) {
 			throw new Error(
@@ -54,71 +61,115 @@ export async function getSolcPath(requestedVersion: string) {
 		response = fallbackResponse
 	}
 
-	const bytes = new Uint8Array(await response.arrayBuffer())
-
-	await Bun.write(fsPath, bytes)
-	await NodeFS.chmod(fsPath, 0o755)
-
-	return fsPath
+	return new Uint8Array(await response.arrayBuffer())
 }
 
 export async function getVyperPath(requestedVersion: string) {
+	const download = findVyperDownload(requestedVersion)
+	if (!download)
+		throw new Error(`Unsupported Vyper version: ${requestedVersion}`)
+
 	await NodeFS.mkdir(VYPER_CACHE_DIR, { recursive: true })
-
-	// Sanitize the version string
-	// Vyper versions can be: 0.3.10, v0.3.10, 0.3.10+commit.XXXXXXX
-	const cleaned = requestedVersion.replace(/^v/, '')
-	const match = /^(\d+\.\d+\.\d+)(?:\+commit\.[0-9a-f]+)?$/.exec(cleaned)
-	if (!match) throw new Error(`Unsupported Vyper version: ${requestedVersion}`)
-
-	const [, version] = match
-	const fsPath = `${VYPER_CACHE_DIR}/vyper-${version}`
-
-	// If we already have it, reuse
-	try {
-		const stat = await Bun.file(fsPath).stat()
-		if (stat?.size && stat.size > 0) return fsPath
-	} catch {
-		// fall through to download
-	}
-
-	// Download vyper from GitHub releases
-	// The naming varies by version, so we fetch the release assets to find the correct file
-	const releaseApiUrl = `https://api.github.com/repos/vyperlang/vyper/releases/tags/v${version}`
-	const releaseResponse = await fetch(releaseApiUrl, {
-		headers: { Accept: 'application/vnd.github.v3+json' },
+	const fsPath = `${VYPER_CACHE_DIR}/vyper-${download.version}`
+	return installOnce(fsPath, async () => {
+		const url = `${VYPER_GITHUB_RELEASES_URL}/v${download.version}/${encodeURIComponent(download.asset)}`
+		const response = await fetch(url, {
+			signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+		})
+		if (!response.ok)
+			throw new Error(
+				`Failed to download Vyper ${download.version}: ${url} returned ${response.status}`,
+			)
+		const binary = new Uint8Array(await response.arrayBuffer())
+		// Check the binary before it is written executable, let alone run.
+		const digest = sha256Hex(binary)
+		if (digest !== download.sha256)
+			throw new Error(
+				`Downloaded Vyper ${download.version} has SHA-256 ${digest}, expected ${download.sha256}`,
+			)
+		return binary
 	})
+}
 
-	let response: Response | null = null
+export type VyperDownload = {
+	/** The release version, such as 0.4.3. */
+	version: string
+	/** The release's Linux asset, such as vyper.0.4.3+commit.bff19ea2.linux. */
+	asset: string
+	/** SHA-256 of that asset. */
+	sha256: string
+}
 
-	if (releaseResponse.ok) {
-		const release = (await releaseResponse.json()) as {
-			assets: { name: string; browser_download_url: string }[]
-		}
-		const linuxAsset = release.assets.find(
-			(a) => a.name.endsWith('.linux') && a.name.startsWith(`vyper.${version}`),
-		)
-		if (linuxAsset) {
-			response = await fetch(linuxAsset.browser_download_url)
-		}
+/**
+ * Finds the Vyper release a compilerVersion names (0.3.10, v0.3.10 or 0.3.10+commit.<hex>) among
+ * the releases in `vyper-downloads.json`, each pinned to its Linux asset and that asset's SHA-256.
+ * A commit, when given, must agree with the release's. Returns null for any other version, so no
+ * download is attempted for it.
+ */
+export function findVyperDownload(
+	requestedVersion: string,
+	downloads: readonly VyperDownload[] = vyperDownloads,
+): VyperDownload | null {
+	const match = /^v?(\d+\.\d+\.\d+)(?:\+commit\.([0-9a-f]+))?$/.exec(
+		requestedVersion,
+	)
+	if (!match) return null
+	const [, version, commit] = match
+	const download = downloads.find((entry) => entry.version === version)
+	if (!download) return null
+	const releaseCommit = /\+commit\.([0-9a-f]+)\.linux$/.exec(
+		download.asset,
+	)?.[1]
+	if (
+		commit &&
+		releaseCommit &&
+		!commit.startsWith(releaseCommit) &&
+		!releaseCommit.startsWith(commit)
+	)
+		return null
+	return download
+}
+
+// One install per compiler binary per instance, shared by concurrent requests.
+const installsInFlight = new Map<string, Promise<string>>()
+
+/**
+ * Returns `fsPath`, first installing the binary `download` returns there when it is missing.
+ * Concurrent calls for one path share a single download, and the binary is written executable
+ * under a unique name and renamed into place, so a file at `fsPath` is always complete and no
+ * request runs, or overwrites, a half-written one.
+ */
+async function installOnce(
+	fsPath: string,
+	download: () => Promise<Uint8Array>,
+): Promise<string> {
+	const stat = await Bun.file(fsPath)
+		.stat()
+		.catch(() => null)
+	if (stat?.size) return fsPath
+
+	let install = installsInFlight.get(fsPath)
+	if (!install) {
+		install = download()
+			.then((binary) => writeExecutable(fsPath, binary))
+			.finally(() => installsInFlight.delete(fsPath))
+		installsInFlight.set(fsPath, install)
 	}
+	return install
+}
 
-	// Fallback to simple pattern for older versions
-	if (!response?.ok) {
-		const simpleUrl = `${VYPER_GITHUB_RELEASES_URL}/v${version}/vyper.${version}.linux`
-		response = await fetch(simpleUrl)
+async function writeExecutable(
+	fsPath: string,
+	binary: Uint8Array,
+): Promise<string> {
+	const tmpPath = `${fsPath}.${crypto.randomUUID()}.tmp`
+	try {
+		await Bun.write(tmpPath, binary)
+		await NodeFS.chmod(tmpPath, 0o755)
+		await NodeFS.rename(tmpPath, fsPath)
+	} finally {
+		await NodeFS.rm(tmpPath, { force: true })
 	}
-
-	if (!response?.ok)
-		throw new Error(
-			`Failed to download Vyper ${version}: release not found or no linux binary available`,
-		)
-
-	const bytes = new Uint8Array(await response.arrayBuffer())
-
-	await Bun.write(fsPath, bytes)
-	await NodeFS.chmod(fsPath, 0o755)
-
 	return fsPath
 }
 
@@ -286,21 +337,15 @@ async function installSolarDownload(download: SolarDownload): Promise<string> {
 			`Downloaded solar ${download.version}+commit.${download.rev.slice(0, 8)} has SHA-256 ${digest}, expected ${download.sha256}`,
 		)
 	// Write under a unique name and rename, so a parallel request never runs a half-written binary.
-	const tmpPath = `${fsPath}.${crypto.randomUUID()}.tmp`
-	try {
-		await Bun.write(tmpPath, binary)
-		await NodeFS.chmod(tmpPath, 0o755)
-		await NodeFS.rename(tmpPath, fsPath)
-	} finally {
-		await NodeFS.rm(tmpPath, { force: true })
-	}
-	return fsPath
+	return writeExecutable(fsPath, binary)
 }
 
 async function downloadSolar(download: SolarDownload): Promise<Uint8Array> {
 	if (!download.version.includes('-')) {
 		const url = `${SOLAR_GITHUB_RELEASES_URL}/v${download.version}/solar-${SOLAR_PLATFORM}.tar.gz`
-		const response = await fetch(url)
+		const response = await fetch(url, {
+			signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+		})
 		if (!response.ok)
 			throw new Error(
 				`Failed to download solar ${download.version}: ${url} returned ${response.status}`,
@@ -314,7 +359,9 @@ async function downloadSolar(download: SolarDownload): Promise<Uint8Array> {
 	}
 	const fileName = `solar-${SOLAR_PLATFORM}-v${download.version}+commit.${download.rev.slice(0, 8)}`
 	const url = `${SOLAR_DEV_BUILDS_URL}/${encodeURIComponent(fileName)}`
-	const response = await fetch(url)
+	const response = await fetch(url, {
+		signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+	})
 	if (!response.ok)
 		throw new Error(
 			`Failed to download solar ${download.version}+commit.${download.rev.slice(0, 8)}: ${url} returned ${response.status}`,

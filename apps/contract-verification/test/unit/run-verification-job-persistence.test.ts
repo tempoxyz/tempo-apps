@@ -203,6 +203,93 @@ describe('runVerificationJob – suffix-path contract lookup fallback', () => {
 	})
 })
 
+describe('runVerificationJob – resolved contract path', () => {
+	const originalEntry =
+		counterFixture.solcOutput.contracts['Counter.sol']?.Counter
+	if (!originalEntry) throw new Error('fixture contract entry missing')
+
+	async function runWithOutputPaths(
+		outputPaths: string[],
+		contractIdentifier: string = JOB_DEFAULTS.contractIdentifier,
+	) {
+		const jobId = globalThis.crypto.randomUUID()
+		await insertJobRow(jobId)
+		const output = {
+			...counterFixture.solcOutput,
+			contracts: Object.fromEntries(
+				outputPaths.map((path) => [path, { Counter: originalEntry }]),
+			),
+		}
+		await runVerificationJob(
+			env,
+			{ ...JOB_DEFAULTS, jobId, contractIdentifier },
+			{ ...makeClientStub(), ...makeContainerStub(output) },
+		)
+		return getJobRow(jobId)
+	}
+
+	it('stores the output path the contract was found under', async () => {
+		const job = await runWithOutputPaths(['project/Counter.sol'])
+		expect(job?.errorCode).toBeNull()
+
+		const db = drizzle(env.CONTRACTS_DB)
+		const [compilation] = await db.select().from(DB.compiledContractsTable)
+		expect(compilation?.fullyQualifiedName).toBe('project/Counter.sol:Counter')
+	})
+
+	it('stores an absolute output path normalized like its sources', async () => {
+		const job = await runWithOutputPaths(
+			['/home/user/repo/src/Counter.sol'],
+			'src/Counter.sol:Counter',
+		)
+		expect(job?.errorCode).toBeNull()
+
+		const db = drizzle(env.CONTRACTS_DB)
+		const [compilation] = await db.select().from(DB.compiledContractsTable)
+		expect(compilation?.fullyQualifiedName).toBe('src/Counter.sol:Counter')
+	})
+
+	it('does not match an output path that only ends with the same characters', async () => {
+		const job = await runWithOutputPaths(['MyCounter.sol'])
+		expect(job?.errorCode).toBe('contract_not_found_in_output')
+	})
+
+	it('does not match any output path for an empty contract path', async () => {
+		const job = await runWithOutputPaths(['project/Counter.sol'], ':Counter')
+		expect(job?.errorCode).toBe('contract_not_found_in_output')
+	})
+
+	it('does not pick between several output paths ending with the contract path', async () => {
+		const job = await runWithOutputPaths(['a/Counter.sol', 'b/Counter.sol'])
+		expect(job?.errorCode).toBe('contract_not_found_in_output')
+
+		const db = drizzle(env.CONTRACTS_DB)
+		expect(await db.select().from(DB.compiledContractsTable)).toHaveLength(0)
+	})
+
+	it('counts only output paths that hold the contract name as their own key', async () => {
+		const jobId = globalThis.crypto.randomUUID()
+		await insertJobRow(jobId)
+		const output = {
+			...counterFixture.solcOutput,
+			contracts: {
+				'a/Counter.sol': { toString: originalEntry },
+				'b/Counter.sol': { Counter: originalEntry },
+			},
+		}
+		await runVerificationJob(
+			env,
+			{ ...JOB_DEFAULTS, jobId, contractIdentifier: 'Counter.sol:toString' },
+			{ ...makeClientStub(), ...makeContainerStub(output) },
+		)
+		expect((await getJobRow(jobId))?.errorCode).toBeNull()
+
+		const db = drizzle(env.CONTRACTS_DB)
+		const [compilation] = await db.select().from(DB.compiledContractsTable)
+		expect(compilation?.fullyQualifiedName).toBe('a/Counter.sol:toString')
+	})
+})
+
 // ---------------------------------------------------------------------------
 // 2. Signature persistence for mixed ABI items (function/event/error)
 // ---------------------------------------------------------------------------
@@ -495,6 +582,90 @@ describe('runVerificationJob – source path normalization persistence', () => {
 		const db = drizzle(env.CONTRACTS_DB)
 		expect(await db.select().from(DB.verifiedContractsTable)).toHaveLength(0)
 		expect(await db.select().from(DB.compiledContractsTable)).toHaveLength(0)
+	})
+})
+
+describe('runVerificationJob – incomplete compiler output', () => {
+	const entry = counterFixture.solcOutput.contracts['Counter.sol']?.Counter
+	if (!entry) throw new Error('fixture contract entry missing')
+
+	async function runWithContract(contract: Record<string, unknown>) {
+		const jobId = globalThis.crypto.randomUUID()
+		await insertJobRow(jobId)
+		await runVerificationJob(
+			env,
+			{ ...JOB_DEFAULTS, jobId },
+			{
+				...makeClientStub(),
+				...makeContainerStub({
+					...counterFixture.solcOutput,
+					contracts: { 'Counter.sol': { Counter: contract } },
+				}),
+			},
+		)
+		return getJobRow(jobId)
+	}
+
+	async function expectNothingStored() {
+		const db = drizzle(env.CONTRACTS_DB)
+		expect(await db.select().from(DB.compiledContractsTable)).toHaveLength(0)
+		expect(await db.select().from(DB.verifiedContractsTable)).toHaveLength(0)
+		expect(
+			await db.select().from(DB.compiledContractsSourcesTable),
+		).toHaveLength(0)
+	}
+
+	it('stores nothing when the output has no ABI', async () => {
+		const { abi: _, ...contract } = entry
+		const job = await runWithContract(contract)
+		expect(job?.errorCode).toBe('incomplete_compiler_output')
+		expect(job?.verifiedContractId).toBeNull()
+		await expectNothingStored()
+	})
+
+	it('stores nothing when the ABI is not an array', async () => {
+		const job = await runWithContract({ ...entry, abi: {} })
+		expect(job?.errorCode).toBe('incomplete_compiler_output')
+		await expectNothingStored()
+	})
+
+	it('stores nothing when the output has no metadata', async () => {
+		const { metadata: _, ...contract } = entry
+		const job = await runWithContract(contract)
+		expect(job?.errorCode).toBe('incomplete_compiler_output')
+		await expectNothingStored()
+	})
+
+	it('stores nothing when the metadata lists none of the submitted sources', async () => {
+		const metadata = JSON.parse(entry.metadata) as {
+			sources: Record<string, unknown>
+		}
+		metadata.sources = { 'Other.sol': metadata.sources['Counter.sol'] }
+		const job = await runWithContract({
+			...entry,
+			metadata: JSON.stringify(metadata),
+		})
+		expect(job?.errorCode).toBe('incomplete_compiler_output')
+		await expectNothingStored()
+	})
+
+	it('verifies a later complete submission of the same bytecode', async () => {
+		const { abi: _, ...contract } = entry
+		await runWithContract(contract)
+
+		const job = await runWithContract(entry)
+		expect(job?.errorCode).toBeNull()
+		expect(job?.verifiedContractId).not.toBeNull()
+
+		const db = drizzle(env.CONTRACTS_DB)
+		const [compilation] = await db.select().from(DB.compiledContractsTable)
+		const artifacts = JSON.parse(compilation?.compilationArtifacts ?? '{}') as {
+			abi?: unknown
+		}
+		expect(artifacts.abi).toBeInstanceOf(Array)
+		expect(
+			await db.select().from(DB.compiledContractsSourcesTable),
+		).toHaveLength(1)
 	})
 })
 

@@ -12,7 +12,9 @@ import {
 	formatError,
 	sourcifyError,
 	filterSourcesByCompilerMetadata,
+	getCompilerMetadataSourcePaths,
 	getCreationTransactionMetadata,
+	normalizeSourcePath,
 	type CreationTransactionClient,
 } from '#lib/utilities.ts'
 import {
@@ -1124,19 +1126,32 @@ async function runVerificationJob(
 			return
 		}
 
-		// Get compiled bytecode for the target contract
-		let compiledContract =
-			compileOutput.contracts?.[contractPath]?.[contractName]
+		// Get compiled bytecode for the target contract. When the compiler keys its output by a
+		// longer path, fall back to the one output path that ends in "/<contractPath>" and holds
+		// the contract, and record that path as the contract's.
+		// Only own keys count, so a name such as "toString" never resolves to a prototype member.
+		const outputContracts = compileOutput.contracts ?? {}
+		const getCompiledContract = (outputPath: string) => {
+			const contracts = Object.hasOwn(outputContracts, outputPath)
+				? outputContracts[outputPath]
+				: undefined
+			return contracts && Object.hasOwn(contracts, contractName)
+				? contracts[contractName]
+				: undefined
+		}
+		let compiledPath = contractPath
+		let compiledContract = getCompiledContract(contractPath)
 
-		if (!compiledContract && compileOutput.contracts) {
-			for (const outputPath of Object.keys(compileOutput.contracts)) {
-				if (
-					outputPath.endsWith(contractPath) ||
-					outputPath.endsWith(`/${contractPath}`)
-				) {
-					compiledContract = compileOutput.contracts[outputPath]?.[contractName]
-					if (compiledContract) break
-				}
+		if (!compiledContract && contractPath) {
+			const candidates = Object.keys(outputContracts).filter(
+				(outputPath) =>
+					outputPath.endsWith(`/${contractPath}`) &&
+					getCompiledContract(outputPath),
+			)
+			const [candidate] = candidates
+			if (candidates.length === 1 && candidate) {
+				compiledPath = candidate
+				compiledContract = getCompiledContract(candidate)
 			}
 		}
 
@@ -1148,6 +1163,26 @@ async function runVerificationJob(
 					errorCode: 'contract_not_found_in_output',
 					errorData: JSON.stringify({
 						message: `Could not find ${contractName} in ${contractPath}`,
+					}),
+					compilationTime: Date.now() - startTime,
+				})
+				.where(eq(verificationJobsTable.id, jobId))
+			return
+		}
+
+		const incompleteOutput = missingCompilerOutput({
+			compiledContract,
+			sources: stdJsonInput.sources,
+			isVyper,
+		})
+		if (incompleteOutput) {
+			await db
+				.update(verificationJobsTable)
+				.set({
+					completedAt: new Date().toISOString(),
+					errorCode: 'incomplete_compiler_output',
+					errorData: JSON.stringify({
+						message: `Compiler output for ${contractIdentifier} ${incompleteOutput}`,
 					}),
 					compilationTime: Date.now() - startTime,
 				})
@@ -1469,7 +1504,8 @@ async function runVerificationJob(
 				version: compilerVersion,
 				language: stdJsonInput.language,
 				name: contractName,
-				fullyQualifiedName: contractIdentifier,
+				// Normalized like the stored source paths, so the name always points at one of them.
+				fullyQualifiedName: `${normalizeSourcePath(compiledPath)}:${contractName}`,
 				compilerSettings: JSON.stringify(stdJsonInput.settings),
 				compilationArtifacts: JSON.stringify(compilationArtifacts),
 				creationCodeHash: creationCodeHashSha256,
@@ -1702,6 +1738,42 @@ async function runVerificationJob(
 			})
 			.where(eq(verificationJobsTable.id, jobId))
 	}
+}
+
+/**
+ * Why a compiled contract cannot be stored, or null when it can. Every stored verification needs
+ * the ABI and bytecode, and a Solidity (solc or solar) one also needs metadata naming at least one
+ * submitted source, since the stored sources are the submitted ones the metadata lists. Checked
+ * before anything is written, so an incomplete output never leaves a compilation behind for later
+ * jobs to reuse.
+ */
+export function missingCompilerOutput(parameters: {
+	compiledContract: unknown
+	sources: Record<string, unknown>
+	isVyper: boolean
+}): string | null {
+	const { compiledContract, sources, isVyper } = parameters
+	const contract = (compiledContract ?? {}) as {
+		abi?: unknown
+		metadata?: unknown
+		evm?: {
+			bytecode?: { object?: unknown }
+			deployedBytecode?: { object?: unknown }
+		}
+	}
+	if (!Array.isArray(contract.abi)) return 'has no ABI'
+	if (
+		typeof contract.evm?.bytecode?.object !== 'string' ||
+		typeof contract.evm?.deployedBytecode?.object !== 'string'
+	)
+		return 'has no bytecode'
+	if (isVyper) return null
+	if (typeof contract.metadata !== 'string' || contract.metadata === '')
+		return 'has no metadata'
+	const metadataSources = getCompilerMetadataSourcePaths(contract.metadata)
+	if (![...metadataSources].some((path) => Object.hasOwn(sources, path)))
+		return 'has metadata that lists none of the submitted sources'
+	return null
 }
 
 export { runVerificationJob, verifyRoute }
