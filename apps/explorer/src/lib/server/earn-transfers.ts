@@ -1,5 +1,5 @@
 import type { Address } from 'ox'
-import { KNOWN_EARN_DISTRIBUTORS } from '#lib/domain/earn-distributors'
+import { isEarnInterestPayout } from '#lib/domain/earn-distributors'
 import { fetchEarnPositions } from '#lib/server/address-balances'
 
 /** What the Transfers tab adds to an Earn share movement. */
@@ -33,20 +33,6 @@ export async function annotateEarnTransfers<row extends TransferRow>(
 		chainId,
 		limit: 50,
 	}).catch(() => [])
-	// Which vault each share token belongs to, kept even for closed (zero-share)
-	// positions so a past payout keeps its label.
-	const vaults = new Map(
-		positions.flatMap((position) =>
-			position.vaultAddress
-				? [
-						[
-							position.shareToken.address.toLowerCase(),
-							position.vaultAddress.toLowerCase(),
-						] as const,
-					]
-				: [],
-		),
-	)
 	// The current rate, only for open positions with well-formed amounts: one
 	// bad position must not break the whole Transfers page.
 	const rates = new Map(
@@ -81,14 +67,11 @@ export async function annotateEarnTransfers<row extends TransferRow>(
 						decimals: rate.decimals,
 					}
 				: undefined
-		// A known distributor's payout is interest whatever the holder holds now.
-		// If the positions API knows the share token, its vault must match.
-		const distributorVault = KNOWN_EARN_DISTRIBUTORS.get(row.from.toLowerCase())
-		const vault = vaults.get(token)
+		// A known distributor's payout of its own share token is interest,
+		// whatever the holder holds now.
 		const isInterest =
 			row.to.toLowerCase() === account.toLowerCase() &&
-			distributorVault !== undefined &&
-			(vault === undefined || vault === distributorVault)
+			isEarnInterestPayout(row.from, token)
 		if (!valuation && !isInterest) return row
 		return {
 			...row,

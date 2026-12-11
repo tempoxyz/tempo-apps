@@ -25,7 +25,7 @@ import {
 	getZonePortalId,
 	isZonePortalAddress as isDeterministicZonePortalAddress,
 } from '#lib/domain/zones'
-import { isKnownEarnDistributor } from '#lib/domain/earn-distributors'
+import { isEarnInterestPayout } from '#lib/domain/earn-distributors'
 import { decodeMemoForDisplay, isMppAttributionMemo } from '#lib/domain/memo'
 import { HexFormatter } from '#lib/formatting'
 import { findBurnAtTransfers } from '#lib/domain/tx-event-groups'
@@ -817,10 +817,12 @@ function createEarnReceiptSummary(
 					(candidate.logIndex ?? 0) < (event.logIndex ?? 0),
 			)
 			.at(-1)?.logIndex
-		// Only a known distributor's payout is the holder's interest: any contract
-		// can emit BatchPushed.
+		// Only a known distributor paying its own share token is the holder's
+		// interest: any contract can emit BatchPushed.
 		const interestTo =
-			holder && isKnownEarnDistributor(event.address) ? holder : undefined
+			holder && earnShare && isEarnInterestPayout(event.address, earnShare)
+				? holder
+				: undefined
 		const share =
 			interestTo && earnShare
 				? events.find(

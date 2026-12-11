@@ -102,4 +102,17 @@ describe('Earn transfers on the Transfers tab', () => {
 			annotateEarnTransfers(account, 4217, rows as never),
 		).resolves.toEqual(rows)
 	})
+
+	test('a token other than the distributor share is not interest', async () => {
+		positions = []
+		const [fake] = await annotateEarnTransfers(account, 4217, [
+			{
+				from: distributor,
+				to: account,
+				value: '1734',
+				token: { address: stranger },
+			},
+		] as never)
+		expect(fake?.kind).toBeUndefined()
+	})
 })
