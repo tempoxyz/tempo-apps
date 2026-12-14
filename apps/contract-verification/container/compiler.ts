@@ -19,13 +19,14 @@ const VYPER_GITHUB_RELEASES_URL = `${GITHUB_BASE_URL}/vyperlang/vyper/releases/d
 const DOWNLOAD_TIMEOUT_MS = 120_000
 
 export async function getSolcPath(requestedVersion: string) {
+	const version = cleanSolcVersion(requestedVersion)
+	const tagVersion = version.split('+')[0] ?? version
+
 	await NodeFS.mkdir(SOLC_CACHE_DIR, { recursive: true })
 
-	const version = cleanSolcVersion(requestedVersion)
-	const [tagVersion] = version.split('+')
-
-	const fsPath = `${SOLC_CACHE_DIR}/solc-${version}`
-	return installOnce(fsPath, () => downloadSolc(version, tagVersion ?? version))
+	// Key the cache by release tag so tag-only and +commit.<hex> requests share one binary per release.
+	const fsPath = `${SOLC_CACHE_DIR}/solc-${tagVersion}`
+	return installOnce(fsPath, () => downloadSolc(version, tagVersion))
 }
 
 async function downloadSolc(
