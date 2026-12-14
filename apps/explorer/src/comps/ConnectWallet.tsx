@@ -14,7 +14,7 @@ import {
 } from 'wagmi'
 import { tempoModerato } from 'viem/chains'
 import { Actions } from 'viem/tempo'
-import { alphausd } from 'viem/tokens'
+import { pathusd } from 'viem/tokens'
 import { Hooks } from 'wagmi/tempo'
 import { useTokenListMembership } from '#comps/TokenListMembership'
 import { cx } from '#lib/css'
@@ -245,7 +245,8 @@ function ConnectedAddress() {
 	)
 }
 
-const ALPHA_USD = alphausd.addresses[tempoModerato.id]
+// The testnet faucet drips only pathUSD and OUSD; pathUSD pays fees.
+const PATH_USD = pathusd.addresses[tempoModerato.id]
 
 function FundAccountButton() {
 	const { address } = useConnection()
@@ -282,7 +283,7 @@ function FundAccountButton() {
 				if (!userToken.data?.address) {
 					setStatus('setting-fee')
 					setFeeToken.mutate(
-						{ token: ALPHA_USD, account: address },
+						{ token: PATH_USD, account: address },
 						{
 							onSuccess: () => setStatus('done'),
 							onError: () => setStatus('done'),
