@@ -2209,7 +2209,7 @@ function createDetectors(
 				const version = 'version' in args ? args.version : 1n
 				const registered = !upgraded && version === 0n
 				const note: Array<[string, KnownEventPart]> = [
-					['Version', { type: 'number', value: version }],
+					['Version', { type: 'text', value: String(version) }],
 					['Threshold', { type: 'number', value: args.threshold }],
 				]
 				let totalWeight = 0
