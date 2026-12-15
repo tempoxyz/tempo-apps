@@ -2152,53 +2152,6 @@ function createDetectors(
 			return null
 		},
 
-		configurableAccount(event: ParsedEvent) {
-			const { eventName, args } = event
-
-			if (
-				eventName !== 'AccountUpgraded' &&
-				eventName !== 'ConfigurableAccountConfigUpdated'
-			)
-				return null
-
-			if (!Address.isEqual(event.address, Addresses.configurableAccount))
-				return null
-
-			const owners = args.owners as readonly {
-				owner: Address.Address
-				weight: number
-			}[]
-			const note: Array<[label: string, value: KnownEventPart]> = [
-				['Threshold', { type: 'number', value: args.threshold }],
-				...owners.map(
-					({ owner, weight }) =>
-						[
-							`Signer (weight ${weight})`,
-							{ type: 'account', value: owner },
-						] as [string, KnownEventPart],
-				),
-			]
-
-			if (eventName === 'AccountUpgraded')
-				return {
-					type: 'account upgraded',
-					parts: [
-						{ type: 'action', value: 'Upgrade to Configurable Account' },
-						{ type: 'account', value: args.account },
-					],
-					note,
-				}
-
-			return {
-				type: 'account config updated',
-				parts: [
-					{ type: 'action', value: 'Update Account Signers' },
-					{ type: 'account', value: args.account },
-				],
-				note: [['Version', { type: 'number', value: args.version }], ...note],
-			}
-		},
-
 		accountKeychain(event: ParsedEvent) {
 			const { eventName, args } = event
 
@@ -2255,12 +2208,23 @@ function createDetectors(
 				// an account's first transaction carries.
 				const version = 'version' in args ? args.version : 1n
 				const registered = !upgraded && version === 0n
-				const weight = args.owners.reduce((sum, owner) => sum + owner.weight, 0)
+				const note: Array<[string, KnownEventPart]> = [
+					['Version', { type: 'number', value: version }],
+					['Threshold', { type: 'number', value: args.threshold }],
+				]
+				let totalWeight = 0
+				for (const { owner, weight } of args.owners) {
+					totalWeight += weight
+					note.push([
+						`Signer (weight ${weight})`,
+						{ type: 'account', value: owner },
+					])
+				}
 				// "2 of 3 owners" holds only when each owner counts once.
 				const rule =
-					weight === args.owners.length
-						? `${args.threshold} of ${weight} owners`
-						: `threshold ${args.threshold} of weight ${weight}`
+					totalWeight === args.owners.length
+						? `${args.threshold} of ${totalWeight} owners`
+						: `threshold ${args.threshold} of weight ${totalWeight}`
 				return {
 					type: upgraded
 						? 'account upgraded'
@@ -2279,7 +2243,7 @@ function createDetectors(
 						{ type: 'account', value: args.account },
 						{ type: 'text', value: `${registered ? 'as' : 'to'} ${rule}` },
 					],
-					note: [['Version', { type: 'text', value: String(version) }]],
+					note,
 				}
 			}
 
@@ -2756,7 +2720,6 @@ export function parseKnownEvent(
 		detectors.receivePolicyGuard(event) ||
 		detectors.feeManager(event) ||
 		detectors.nonce(event) ||
-		detectors.configurableAccount(event) ||
 		detectors.accountKeychain(event) ||
 		detectors.configurableAccount(event) ||
 		detectors.feeAmm(event) ||
@@ -3465,7 +3428,6 @@ export function parseKnownEvents(
 			detectors.receivePolicyGuard(event) ||
 			detectors.feeManager(event) ||
 			detectors.nonce(event) ||
-			detectors.configurableAccount(event) ||
 			detectors.accountKeychain(event) ||
 			detectors.configurableAccount(event) ||
 			detectors.feeAmm(event) ||

@@ -37,10 +37,12 @@ describe('configurable account events', () => {
 		expect(parseKnownEvent(log)).toMatchObject({
 			type: 'account upgraded',
 			parts: [
-				{ type: 'action', value: 'Upgrade to Configurable Account' },
+				{ type: 'action', value: 'Upgrade Account' },
 				{ type: 'account' },
+				{ type: 'text', value: 'to threshold 2 of weight 3' },
 			],
 			note: [
+				['Version', { type: 'number', value: 1n }],
 				['Threshold', { type: 'number', value: 2 }],
 				['Signer (weight 2)', { type: 'account' }],
 				['Signer (weight 1)', { type: 'account' }],
@@ -69,8 +71,9 @@ describe('configurable account events', () => {
 		expect(parseKnownEvent(log)).toMatchObject({
 			type: 'account config updated',
 			parts: [
-				{ type: 'action', value: 'Update Account Signers' },
+				{ type: 'action', value: 'Update Account Config' },
 				{ type: 'account' },
+				{ type: 'text', value: 'to threshold 1 of weight 3' },
 			],
 			note: [
 				['Version', { type: 'number', value: 2n }],
