@@ -1,3 +1,4 @@
+import { UriTemplate } from '@modelcontextprotocol/sdk/shared/uriTemplate.js'
 import { captureMetrics } from '../../test/metrics-capture.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Executor } from '@cloudflare/codemode'
@@ -1919,7 +1920,10 @@ describe('handleMcp', () => {
 						].join('\n'),
 					)
 				}
-				if (url === 'https://resource-source.tempo.xyz/virtual-addresses.md') {
+				if (
+					url ===
+					'https://resource-source.tempo.xyz/guides/virtual-addresses.md'
+				) {
 					return new Response(
 						[
 							'[Skip to content](#vocs-content)',
@@ -1974,6 +1978,10 @@ describe('handleMcp', () => {
 			'[Virtual addresses](https://resource-source.tempo.xyz/virtual-addresses)',
 		)
 
+		const pageTemplate = templatesBody.result.resourceTemplates.find(
+			(template: { uriTemplate: string }) =>
+				template.uriTemplate.includes('/page/'),
+		)
 		const page = await handleMcp(
 			new Request('https://mcp.tempo.xyz/', {
 				method: 'POST',
@@ -1982,7 +1990,10 @@ describe('handleMcp', () => {
 					id: 123,
 					method: 'resources/read',
 					params: {
-						uri: 'tempo-docs://source/resource-source/page/virtual-addresses',
+						uri: new UriTemplate(pageTemplate.uriTemplate).expand({
+							source: source.id,
+							path: 'guides/virtual-addresses',
+						}),
 					},
 				}),
 			}),

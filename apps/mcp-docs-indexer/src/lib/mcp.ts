@@ -2030,7 +2030,7 @@ function resourceTemplatesFor(sources: Source[]) {
 			mimeType: 'text/markdown',
 		},
 		{
-			uriTemplate: 'tempo-docs://source/{source}/page/{path}',
+			uriTemplate: 'tempo-docs://source/{source}/page/{+path}',
 			name: 'Docs source page',
 			description: 'Read one cleaned page.',
 			mimeType: 'text/markdown',
