@@ -76,6 +76,49 @@ describe('tokenlist cache', () => {
 		expect(fetch).toHaveBeenCalledTimes(3)
 	})
 
+	it('sends the remaining cache lifetime as max-age', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] })
+		try {
+			vi.setSystemTime(new Date('2026-12-15T00:00:00Z'))
+			await app.request('https://tokenlist.tempo.xyz/list/4217', {}, env)
+
+			vi.setSystemTime(new Date('2026-12-15T00:00:45Z'))
+			const response = await app.request(
+				'https://tokenlist.tempo.xyz/list/4217',
+				{},
+				env,
+			)
+
+			expect(response.headers.get('Cache-Control')).toBe('public, max-age=15')
+			expect(fetch).toHaveBeenCalledTimes(1)
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it('falls back to the API when the cache errors', async () => {
+		vi.stubGlobal('caches', {
+			default: {
+				match: async () => {
+					throw new Error('cache unavailable')
+				},
+				put: async () => {
+					throw new Error('cache unavailable')
+				},
+			},
+		})
+		vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+		const response = await app.request(
+			'https://tokenlist.tempo.xyz/list/4217',
+			{},
+			env,
+		)
+
+		expect(response.status).toBe(200)
+		expect(response.headers.get('Cache-Control')).toBe('public, max-age=60')
+	})
+
 	it('does not cache a failed read or a partial list', async () => {
 		vi.mocked(fetch).mockImplementation(async (input) => {
 			const chainId = Number(
