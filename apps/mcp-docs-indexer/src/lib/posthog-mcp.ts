@@ -1,23 +1,9 @@
-type JsonRpcRequest = {
-	id?: string | number | null
-	method?: string
-	params?: {
-		name?: string
-		arguments?: unknown
-		uri?: unknown
-		_meta?: {
-			progressToken?: string | number
-		}
-	}
-}
+import type { JsonRpcRequest } from './mcp.js'
+import { metricToolName } from './metrics.js'
 
 type JsonRpcResponse = {
 	result?: unknown
-	error?: {
-		code?: number
-		message?: string
-		data?: unknown
-	}
+	error?: unknown
 }
 
 type PostHogEnv = {
@@ -26,13 +12,8 @@ type PostHogEnv = {
 }
 
 const DEFAULT_POSTHOG_HOST = 'https://us.i.posthog.com'
-const MAX_PROPERTY_CHARS = 8000
-const REDACTED = '[redacted]'
-const SENSITIVE_KEY_PATTERN =
-	/(api[_-]?key|authorization|cookie|credential|password|secret|token)/i
 
 export function captureMcpAnalytics(
-	req: Request,
 	body: JsonRpcRequest | undefined,
 	response: Response,
 	env: PostHogEnv,
@@ -41,64 +22,38 @@ export function captureMcpAnalytics(
 	if (!env.POSTHOG_PROJECT_API_KEY || !body?.method) return
 
 	ctx.waitUntil(
-		captureMcpAnalyticsAsync(req, body, response, env).catch(() => undefined),
+		captureMcpAnalyticsAsync(body, response, env).catch(() => undefined),
 	)
 }
 
 async function captureMcpAnalyticsAsync(
-	req: Request,
 	body: JsonRpcRequest,
 	response: Response,
 	env: PostHogEnv,
 ): Promise<void> {
 	if (!env.POSTHOG_PROJECT_API_KEY || !body.method) return
-	const responseBody = await parseJsonRpcResponse(response)
 	const event = eventFor(body.method)
 	if (!event) return
-
-	const isError =
-		Boolean(responseBody?.error) || resultIsError(responseBody?.result)
-	const sessionId = sessionIdFor(req, body)
-	const properties: Record<string, unknown> = {
+	const responseBody = await parseJsonRpcResponse(response)
+	// Only send fixed labels and outcome metadata, never caller-provided identifiers or content.
+	const properties = {
 		$process_person_profile: false,
 		$mcp_method: body.method,
-		$mcp_request_id: body.id ?? null,
-		$mcp_is_error: isError,
+		$mcp_is_error:
+			!response.ok ||
+			Boolean(responseBody?.error) ||
+			resultIsError(responseBody?.result),
 		mcp_server: 'tempo-docs-indexer',
-	}
-
-	if (sessionId) properties.$session_id = sessionId
-	if (body.method === 'tools/call') {
-		properties.$mcp_tool_name = body.params?.name
-		properties.$mcp_parameters = sanitize(body.params?.arguments)
-		properties.$mcp_response = sanitize(responseBody?.result)
-	}
-	if (body.method === 'tools/list') {
-		properties.$mcp_tools = toolsFrom(responseBody?.result)
-	}
-	if (body.method === 'initialize') {
-		const clientInfo = (
-			body.params as { clientInfo?: { name?: unknown; version?: unknown } }
-		)?.clientInfo
-		properties.$mcp_client_name = clientInfo?.name
-		properties.$mcp_client_version = clientInfo?.version
-	}
-	if (body.method === 'resources/read') {
-		properties.$mcp_resource_uri = body.params?.uri
-		properties.$mcp_response = sanitize(responseBody?.result)
-	}
-	if (body.method === 'resources/list') {
-		properties.$mcp_resources = resourcesFrom(responseBody?.result)
-	}
-	if (responseBody?.error) {
-		properties.$mcp_error = sanitize(responseBody.error)
+		...(body.method === 'tools/call'
+			? { $mcp_tool_name: metricToolName(body.params?.name) }
+			: {}),
 	}
 
 	await posthogCapture(env, {
 		api_key: env.POSTHOG_PROJECT_API_KEY,
 		event,
-		distinct_id: sessionId ?? 'anonymous',
-		properties: sanitize(properties),
+		distinct_id: 'anonymous',
+		properties,
 	})
 }
 
@@ -135,65 +90,6 @@ function resultIsError(result: unknown): boolean {
 		'isError' in result &&
 		(result as { isError?: unknown }).isError === true
 	)
-}
-
-function sessionIdFor(req: Request, body: JsonRpcRequest): string | undefined {
-	const progressToken = body.params?._meta?.progressToken
-	return (
-		req.headers.get('mcp-session-id') ??
-		req.headers.get('x-mcp-session-id') ??
-		(progressToken === undefined ? undefined : String(progressToken)) ??
-		undefined
-	)
-}
-
-function toolsFrom(result: unknown): unknown {
-	if (typeof result !== 'object' || result === null || !('tools' in result)) {
-		return undefined
-	}
-	return (result as { tools?: unknown[] }).tools?.map((tool) => {
-		if (typeof tool !== 'object' || tool === null) return tool
-		const named = tool as { name?: unknown; description?: unknown }
-		return { name: named.name, description: named.description }
-	})
-}
-
-function resourcesFrom(result: unknown): unknown {
-	if (
-		typeof result !== 'object' ||
-		result === null ||
-		!('resources' in result)
-	) {
-		return undefined
-	}
-	return (result as { resources?: unknown[] }).resources?.map((resource) => {
-		if (typeof resource !== 'object' || resource === null) return resource
-		const named = resource as { uri?: unknown; name?: unknown }
-		return { uri: named.uri, name: named.name }
-	})
-}
-
-function sanitize(value: unknown, depth = 0): unknown {
-	if (depth > 8) return '[truncated]'
-	if (value == null) return value
-	if (typeof value === 'string') return truncate(value)
-	if (typeof value !== 'object') return value
-	if (Array.isArray(value)) {
-		return value.slice(0, 50).map((item) => sanitize(item, depth + 1))
-	}
-
-	const result: Record<string, unknown> = {}
-	for (const [key, child] of Object.entries(value)) {
-		result[key] = SENSITIVE_KEY_PATTERN.test(key)
-			? REDACTED
-			: sanitize(child, depth + 1)
-	}
-	return result
-}
-
-function truncate(value: string): string {
-	if (value.length <= MAX_PROPERTY_CHARS) return value
-	return `${value.slice(0, MAX_PROPERTY_CHARS)}...[truncated]`
 }
 
 async function posthogCapture(

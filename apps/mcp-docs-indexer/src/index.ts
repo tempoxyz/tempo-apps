@@ -66,7 +66,7 @@ const worker = {
 						})
 					}
 					if (response) {
-						captureMcpAnalytics(request, body, response, env, ctx)
+						captureMcpAnalytics(body, response, env, ctx)
 						return response
 					}
 					return proxyMcp(request, env.AI_SEARCH_MCP_URL)

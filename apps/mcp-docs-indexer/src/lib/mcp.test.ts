@@ -2255,7 +2255,6 @@ describe('captureMcpAnalytics', () => {
 		const { body } = parsed
 
 		captureMcpAnalytics(
-			req,
 			body,
 			new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: {} })),
 			{},
@@ -2266,66 +2265,73 @@ describe('captureMcpAnalytics', () => {
 		expect(fetch).not.toHaveBeenCalled()
 	})
 
-	it('captures redacted tool-call analytics when configured', async () => {
+	it.each([
+		['tools/call', '$mcp_tool_call'],
+		['tools/list', '$mcp_tools_list'],
+		['resources/read', '$mcp_resource_read'],
+		['resources/list', '$mcp_resources_list'],
+		['resources/templates/list', '$mcp_resource_templates_list'],
+		['initialize', '$mcp_initialize'],
+	])('only captures allowlisted metadata for %s', async (method, event) => {
 		const fetch = vi.fn().mockResolvedValue(new Response('{}'))
 		vi.stubGlobal('fetch', fetch)
 		const waitUntil = vi.fn((promise: Promise<unknown>) => promise)
-		const ctx = { waitUntil } as unknown as ExecutionContext
-		const req = new Request('https://mcp.tempo.xyz/', {
-			method: 'POST',
-			headers: { 'mcp-session-id': 'session-1' },
-			body: JSON.stringify({
-				jsonrpc: '2.0',
-				id: 2,
-				method: 'tools/call',
-				params: {
-					name: 'search',
-					arguments: {
-						query: 'tempo docs',
-						api_key: 'secret',
-					},
+		const params = {
+			name: 'untrusted',
+			arguments: { query: 'private' },
+			uri: 'private',
+			clientInfo: { name: 'private' },
+			_meta: { progressToken: 'private' },
+		}
+		const body = { id: 'private', method, params }
+		const result = {
+			content: 'private',
+			tools: [{ name: 'private' }],
+			resources: [{ uri: 'private' }],
+		}
+		for (const failed of [false, true]) {
+			const response = failed
+				? { error: { message: 'private', data: 'private' } }
+				: { result }
+			captureMcpAnalytics(
+				body,
+				new Response(JSON.stringify(response)),
+				{ POSTHOG_PROJECT_API_KEY: 'phc_test' },
+				{ waitUntil } as unknown as ExecutionContext,
+			)
+			await waitUntil.mock.calls.at(-1)?.[0]
+			expect(JSON.parse(fetch.mock.calls.at(-1)?.[1].body)).toEqual({
+				api_key: 'phc_test',
+				event,
+				distinct_id: 'anonymous',
+				properties: {
+					$process_person_profile: false,
+					$mcp_method: method,
+					$mcp_is_error: failed,
+					mcp_server: 'tempo-docs-indexer',
+					...(method === 'tools/call' ? { $mcp_tool_name: 'unknown' } : {}),
 				},
-			}),
-		})
-		const parsed = await readMcpRequest(req)
-		if (parsed instanceof Response) throw new Error('unexpected response')
-		const { body } = parsed
-
+			})
+		}
+	})
+	it('keeps known tool labels and reports streamed tool errors without content', async () => {
+		const fetch = vi.fn().mockResolvedValue(new Response('{}'))
+		vi.stubGlobal('fetch', fetch)
+		const waitUntil = vi.fn((promise: Promise<unknown>) => promise)
 		captureMcpAnalytics(
-			req,
-			body,
+			{ method: 'tools/call', params: { name: 'search' } },
 			new Response(
-				JSON.stringify({
-					jsonrpc: '2.0',
-					id: 2,
-					result: { content: [{ type: 'text', text: 'ok' }] },
-				}),
+				'event: message\ndata: {"result":{"isError":true,"content":"private"}}\n\n',
 			),
 			{ POSTHOG_PROJECT_API_KEY: 'phc_test' },
-			ctx,
+			{ waitUntil } as unknown as ExecutionContext,
 		)
-
 		await waitUntil.mock.calls[0][0]
-		expect(fetch).toHaveBeenCalledWith(
-			'https://us.i.posthog.com/capture/',
-			expect.objectContaining({
-				method: 'POST',
-			}),
-		)
-		const payload = JSON.parse(fetch.mock.calls[0][1].body)
-		expect(payload).toMatchObject({
-			api_key: 'phc_test',
-			event: '$mcp_tool_call',
-			distinct_id: 'session-1',
-		})
-		expect(payload.properties).toMatchObject({
-			$session_id: 'session-1',
+		expect(JSON.parse(fetch.mock.calls[0][1].body).properties).toMatchObject({
 			$mcp_tool_name: 'search',
-			$mcp_parameters: {
-				query: 'tempo docs',
-				api_key: '[redacted]',
-			},
+			$mcp_is_error: true,
 		})
+		expect(fetch.mock.calls[0][1].body).not.toContain('private')
 	})
 })
 
