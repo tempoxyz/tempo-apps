@@ -7,6 +7,8 @@ describe('source document boundaries', () => {
 	it.each([
 		'https://attacker.invalid/body',
 		'/outside/body.md',
+		'/docs/a%2f..%2foutside.md',
+		'/docs/%252e%252e/outside.md',
 	])('does not contact an out-of-scope redirect %s', async (location) => {
 		const fetcher = vi.fn(
 			async () => new Response(null, { status: 302, headers: { location } }),

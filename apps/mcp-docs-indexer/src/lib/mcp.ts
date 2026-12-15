@@ -27,7 +27,11 @@ import {
 	recordToolCall,
 } from './metrics.js'
 import type { Source } from './sources.js'
-import { resolveSourcePageUrl, sourceIndexUrl } from './sources.js'
+import {
+	isSafePagePath,
+	resolveSourcePageUrl,
+	sourceIndexUrl,
+} from './sources.js'
 
 export type JsonRpcRequest = {
 	jsonrpc?: string
@@ -217,7 +221,13 @@ export async function handleMcp(
 		if (typeof uri !== 'string') {
 			return jsonRpcErrorFor(req, body, -32602, 'uri must be a string')
 		}
-		const contents = await readResource(uri, context.sources ?? [])
+		// A failed local read must not retry the original URI through the proxy.
+		let contents: Awaited<ReturnType<typeof readResource>>
+		try {
+			contents = await readResource(uri, context.sources ?? [])
+		} catch {
+			return jsonRpcErrorFor(req, body, -32603, 'resource read failed')
+		}
 		if (!contents) {
 			return jsonRpcErrorFor(req, body, -32002, `resource not found: ${uri}`)
 		}
@@ -2065,10 +2075,9 @@ async function readResource(uri: string, sources: Source[]) {
 		]
 	}
 	if (segments[0] === 'page' && segments.length > 1) {
-		const pageUrl = resolvePageUrl(
-			{ path: `/${segments.slice(1).join('/')}` },
-			source,
-		)
+		const path = segments.slice(1).join('/')
+		if (path.startsWith('/') || !isSafePagePath(path)) return undefined
+		const pageUrl = resolvePageUrl({ path: `/${path}` }, source)
 		if (!pageUrl) return undefined
 		const text = await readCleanPage(
 			markdownUrlFor(pageUrl, source),

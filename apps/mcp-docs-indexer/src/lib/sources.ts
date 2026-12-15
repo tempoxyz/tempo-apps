@@ -88,6 +88,23 @@ const tempoDocsOrigins = new Set([
 	'https://www.tempo.xyz',
 ])
 
+// Validate before URL normalization removes dot segments. Reject encoded
+// separators and nested escapes so a downstream decoder cannot change the path.
+export function isSafePagePath(path: string): boolean {
+	try {
+		return path.split('/').every((segment) => {
+			const decoded = decodeURIComponent(segment)
+			return (
+				decoded.trim() !== '.' &&
+				decoded.trim() !== '..' &&
+				!/[\\/%?#\p{Cc}]/u.test(decoded)
+			)
+		})
+	} catch {
+		return false
+	}
+}
+
 export function resolveSourcePageUrl(
 	raw: string,
 	base: string,
@@ -116,6 +133,7 @@ export function resolveSourcePageUrl(
 			url.pathname = `${prefix}${url.pathname}`
 		}
 		if (
+			!isSafePagePath(url.pathname) ||
 			url.origin !== root.origin ||
 			(prefix &&
 				url.pathname !== prefix &&
