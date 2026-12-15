@@ -28,6 +28,7 @@ import {
 } from './metrics.js'
 import type { Source } from './sources.js'
 import {
+	MAX_DOC_URL_CHARS,
 	isSafePagePath,
 	resolveSourcePageUrl,
 	sourceIndexUrl,
@@ -221,6 +222,8 @@ export async function handleMcp(
 		if (typeof uri !== 'string') {
 			return jsonRpcErrorFor(req, body, -32602, 'uri must be a string')
 		}
+		if (uri.length > MAX_DOC_URL_CHARS)
+			return jsonRpcErrorFor(req, body, -32602, 'resource URI too long')
 		// A failed local read must not retry the original URI through the proxy.
 		let contents: Awaited<ReturnType<typeof readResource>>
 		try {

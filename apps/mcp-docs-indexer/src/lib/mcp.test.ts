@@ -2042,6 +2042,16 @@ describe('handleMcp', () => {
 		expect(await response?.json()).toMatchObject({ error: { code: -32002 } })
 	})
 
+	it('rejects oversized resource URIs without fetching or echoing the URI', async () => {
+		const fetcher = vi.fn()
+		vi.stubGlobal('fetch', fetcher)
+		const response = await readPageResource(`a${'/'.repeat(9000)}`)
+		expect(fetcher).not.toHaveBeenCalled()
+		expect(await response?.json()).toMatchObject({
+			error: { code: -32602, message: 'resource URI too long' },
+		})
+	})
+
 	it('keeps nested page paths under the source base', async () => {
 		const fetcher = vi.fn(async () => new Response('# Page'))
 		vi.stubGlobal('fetch', fetcher)
