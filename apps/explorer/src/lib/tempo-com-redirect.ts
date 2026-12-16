@@ -107,8 +107,8 @@ function getTarget(path: string, search: URLSearchParams): string {
 		withSearch(target.endsWith('/') ? target : `${target}/`, search)
 
 	if (path === '/') return page('/explorer/')
-	if (path === '/llms.txt') return `${origin}/llms.txt`
-	if (path === '/llms-full.txt') return `${origin}/llms-full.txt`
+	if (path === '/llms.txt' || path === '/llms-full.txt')
+		return `${origin}/explorer.md`
 	if (samePaths.has(path)) return page(`/explorer${path}`)
 
 	if (segments.length === 1) {

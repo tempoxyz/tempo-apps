@@ -114,10 +114,15 @@ describe('explore.tempo.xyz', () => {
 		expect(router.fetch).not.toHaveBeenCalled()
 	})
 
-	it('sends llms.txt to the site index', async () => {
-		const response = await fetchUrl('https://explore.tempo.xyz/llms.txt')
+	it.each([
+		'/llms.txt',
+		'/llms-full.txt',
+	])('sends %s to the explorer index', async (path) => {
+		const response = await fetchUrl(`https://explore.tempo.xyz${path}`)
 
-		expect(response.headers.get('Location')).toBe('https://tempo.com/llms.txt')
+		expect(response.headers.get('Location')).toBe(
+			'https://tempo.com/explorer.md',
+		)
 	})
 
 	it.each([
