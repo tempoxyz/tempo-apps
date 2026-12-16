@@ -15,9 +15,12 @@ log="$(mktemp)"
 # Own process group (job control), so the trap also stops workerd children.
 # set -m works in plain bash on Linux and macOS, unlike setsid.
 set -m
+# The mainnet build's first route is explore.tempo.xyz, which redirects every
+# page to tempo.com, so serve the pages under localhost instead.
 ./node_modules/.bin/wrangler dev \
 	--config dist/server/wrangler.json \
 	--env-file .env.example \
+	--local-upstream "localhost:$port" \
 	--port "$port" \
 	--show-interactive-dev-session=false >"$log" 2>&1 &
 pid=$!
