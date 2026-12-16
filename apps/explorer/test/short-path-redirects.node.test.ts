@@ -17,7 +17,7 @@ const hash = `0x${'aB12'.repeat(16)}`
 
 function fetchPath(path: string) {
 	return server.fetch(
-		new Request(`https://explore.tempo.xyz${path}`),
+		new Request(`https://explore.testnet.tempo.xyz${path}`),
 		{} as Cloudflare.Env,
 		{} as ExecutionContext,
 	)
@@ -42,7 +42,7 @@ describe('explorer short paths', () => {
 		const response = await fetchPath(from)
 		expect(response.status).toBe(301)
 		expect(response.headers.get('Location')).toBe(
-			`https://explore.tempo.xyz${to}`,
+			`https://explore.testnet.tempo.xyz${to}`,
 		)
 	})
 
