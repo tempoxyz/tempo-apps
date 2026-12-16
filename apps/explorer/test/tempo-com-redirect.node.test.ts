@@ -146,12 +146,58 @@ describe('explore.tempo.xyz', () => {
 
 	it.each([
 		'https://explore.tempo.xyz/api/search?q=OUSD',
-		'https://explore.testnet.tempo.xyz/',
-		`https://explore.testnet.tempo.xyz/tx/${hash}`,
+		'https://explore.testnet.tempo.xyz/api/search?q=pathUSD',
+		'https://explore.devnet.tempo.xyz/',
+		`https://explore.devnet.tempo.xyz/tx/${hash}`,
 	])('leaves %s to the router', async (url) => {
 		const response = await fetchUrl(url)
 
 		expect(response.status).toBe(200)
 		expect(await response.text()).toBe('handled by router')
+	})
+})
+
+describe('explore.testnet.tempo.xyz', () => {
+	it.each([
+		['/', '/explorer/?chain=testnet'],
+		[`/tx/${hash}?tab=trace`, `/explorer/tx/${hash}/?chain=testnet&tab=trace`],
+		[`/receipt/${hash}.pdf`, `/explorer/receipt/${hash}.pdf?chain=testnet`],
+		['/54000000', '/explorer/block/54000000/?chain=testnet'],
+		[
+			`/address/${address}?tab=history`,
+			`/explorer/address/${address}/?chain=testnet&tab=activity`,
+		],
+		[
+			`/address/${address}?chain=mainnet`,
+			`/explorer/address/${address}/?chain=testnet`,
+		],
+		[
+			`/token/${address}?tab=contract`,
+			`/explorer/address/${address}/?chain=testnet&tab=source`,
+		],
+		['/dex', '/explorer/markets/?chain=testnet&venue=dex'],
+		['/earn', '/explorer/vaults/?chain=testnet&kind=earn'],
+		[`/search?q=${hash}`, `/explorer/tx/${hash}/?chain=testnet`],
+		['/search?q=pathUSD', '/explorer/?chain=testnet'],
+		['/unknown?x=1', '/explorer/?chain=testnet'],
+		['/llms.txt', '/explorer.md?chain=testnet'],
+	])('permanently redirects %s to tempo.com%s', async (from, to) => {
+		const response = await fetchUrl(`https://explore.testnet.tempo.xyz${from}`)
+
+		expect(response.status).toBe(308)
+		expect(response.headers.get('Location')).toBe(`https://tempo.com${to}`)
+		expect(router.fetch).not.toHaveBeenCalled()
+	})
+
+	it.each([
+		'explore.42431.tempo.xyz',
+		'explore.moderato.tempo.xyz',
+	])('sends %s to tempo.com in one hop', async (host) => {
+		const response = await fetchUrl(`https://${host}/tx/${hash}`)
+
+		expect(response.status).toBe(308)
+		expect(response.headers.get('Location')).toBe(
+			`https://tempo.com/explorer/tx/${hash}/?chain=testnet`,
+		)
 	})
 })
