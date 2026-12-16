@@ -1,3 +1,5 @@
+import { normalizeSearchInput } from '#lib/tempo-address'
+
 /**
  * The mainnet explorer moved to tempo.com/explorer. Every page of
  * explore.tempo.xyz and its aliases permanently redirects to its matching
@@ -95,9 +97,17 @@ function getSearchTarget(query: string): string {
 	const block = query.replace(/^#\s*/, '')
 	if (/^\d+$/.test(block) && Number.isSafeInteger(Number(block)))
 		return `/explorer/block/${Number(block)}/`
-	if (address.test(query)) return `/explorer/address/${query}/`
+	const account = toAddress(query)
+	if (account) return `/explorer/address/${account}/`
 	if (hash.test(query)) return `/explorer/tx/${query}/`
 	return '/explorer/'
+}
+
+// The hexadecimal address of a hexadecimal or Tempo-formatted address.
+function toAddress(value: string): string | undefined {
+	if (address.test(value)) return value
+	const normalized = normalizeSearchInput(value)
+	return address.test(normalized) ? normalized : undefined
 }
 
 function getTarget(path: string, search: URLSearchParams): string {
@@ -133,9 +143,10 @@ function getTarget(path: string, search: URLSearchParams): string {
 	}
 
 	if (segments.length === 2 && second) {
-		if (first === 'address' && address.test(second))
+		const account = first === 'address' ? toAddress(second) : undefined
+		if (account)
 			return withSearch(
-				`/explorer/address/${second}/`,
+				`/explorer/address/${account}/`,
 				renameTab(search, addressTabs),
 			)
 		if (first === 'token' || first === 'tokens') {
@@ -155,7 +166,7 @@ function getTarget(path: string, search: URLSearchParams): string {
 		}
 		if (
 			(first === 'block' || first === 'blocks') &&
-			/^(\d+|latest)$/.test(second)
+			(/^(\d+|latest)$/.test(second) || hash.test(second))
 		)
 			return page(`/explorer/block/${second}`)
 		if ((first === 'earn' || first === 'vaults') && address.test(second))

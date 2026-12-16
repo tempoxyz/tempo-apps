@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TempoAddress } from 'viem/tempo'
 import server from '../src/index.server'
 
 vi.mock('@sentry/cloudflare', () => ({
@@ -17,6 +18,8 @@ vi.mock('@tanstack/react-start/server-entry', () => ({
 const address = '0x20c0000000000000000000006a37da5c996874be'
 const vault = '0x23d26636b00195204d25f85bb3ff692cd68dd7ce'
 const hash = `0x${'aB12'.repeat(16)}`
+const tempoAddress = TempoAddress.format(address)
+const parsedAddress = TempoAddress.parse(tempoAddress).address
 
 function fetchUrl(url: string) {
 	return server.fetch(
@@ -40,6 +43,7 @@ describe('explore.tempo.xyz', () => {
 		[`/receipt/${hash}.pdf`, `/explorer/receipt/${hash}.pdf`],
 		['/block/54000000', '/explorer/block/54000000/'],
 		['/block/latest', '/explorer/block/latest/'],
+		[`/block/${hash}`, `/explorer/block/${hash}/`],
 		['/blocks/54000000', '/explorer/block/54000000/'],
 		['/54000000/', '/explorer/block/54000000/'],
 		['/block/countdown/99000000', '/explorer/block/countdown/99000000/'],
@@ -48,6 +52,7 @@ describe('explore.tempo.xyz', () => {
 		[`/address/${address}`, `/explorer/address/${address}/`],
 		[`/address/${address}/`, `/explorer/address/${address}/`],
 		[`/${address}`, `/explorer/address/${address}/`],
+		[`/address/${tempoAddress}`, `/explorer/address/${parsedAddress}/`],
 		[
 			`/address/${address}?tab=history&page=2`,
 			`/explorer/address/${address}/?tab=activity&page=2`,
@@ -100,6 +105,7 @@ describe('explore.tempo.xyz', () => {
 		['/search?q=%2354000000', '/explorer/block/54000000/'],
 		[`/search?q=${address}`, `/explorer/address/${address}/`],
 		[`/search?q=${hash}`, `/explorer/tx/${hash}/`],
+		[`/search?q=${tempoAddress}`, `/explorer/address/${parsedAddress}/`],
 		['/search', '/explorer/'],
 		['/search?q=OUSD', '/explorer/'],
 		[`/?q=${hash}`, `/explorer/tx/${hash}/`],
