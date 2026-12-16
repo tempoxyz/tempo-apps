@@ -1,19 +1,24 @@
 import { normalizeSearchInput } from '#lib/tempo-address'
 
 /**
- * The mainnet explorer moved to tempo.com/explorer. Every page of
- * explore.tempo.xyz and its aliases permanently redirects to its matching
- * page there, with its query. `/api/*` keeps answering, since other apps and
- * scripts call it.
+ * The mainnet and testnet explorers moved to tempo.com/explorer. Every page of
+ * explore.tempo.xyz, explore.testnet.tempo.xyz, and their aliases permanently
+ * redirects to its matching page there, with its query. `/api/*` keeps
+ * answering, since other apps and scripts call it.
  */
 
 const origin = 'https://tempo.com'
 
-const retiredHosts = new Set([
-	'explore.4217.tempo.xyz',
-	'explore.mainnet.tempo.xyz',
-	'explore.presto.tempo.xyz',
-	'explore.tempo.xyz',
+// Each retired host, by the `chain` search parameter of its network on
+// tempo.com. Mainnet is the default and takes none.
+const retiredHosts = new Map<string, string | undefined>([
+	['explore.4217.tempo.xyz', undefined],
+	['explore.42431.tempo.xyz', 'testnet'],
+	['explore.mainnet.tempo.xyz', undefined],
+	['explore.moderato.tempo.xyz', 'testnet'],
+	['explore.presto.tempo.xyz', undefined],
+	['explore.tempo.xyz', undefined],
+	['explore.testnet.tempo.xyz', 'testnet'],
 ])
 
 const address = /^0x[\da-fA-F]{40}$/
@@ -57,7 +62,8 @@ export function getTempoComLocation(
 	requestUrl: string | URL,
 ): string | undefined {
 	const url = new URL(requestUrl)
-	if (!retiredHosts.has(url.hostname.toLowerCase())) return undefined
+	const hostname = url.hostname.toLowerCase()
+	if (!retiredHosts.has(hostname)) return undefined
 	if (url.pathname === '/api' || url.pathname.startsWith('/api/'))
 		return undefined
 
@@ -68,7 +74,15 @@ export function getTempoComLocation(
 		path === '/search' || (path === '/' && search.has('q'))
 			? getSearchTarget((search.get('q') ?? '').trim())
 			: getTarget(path, search)
-	return target.startsWith('https://') ? target : `${origin}${target}`
+	const location = new URL(target, origin)
+	const chain = retiredHosts.get(hostname)
+	if (!chain || !location.pathname.startsWith('/explorer')) return location.href
+
+	location.search = new URLSearchParams([
+		['chain', chain],
+		...[...location.searchParams].filter((entry) => entry[0] !== 'chain'),
+	]).toString()
+	return location.href
 }
 
 function withSearch(path: string, search: URLSearchParams): string {
@@ -117,8 +131,7 @@ function getTarget(path: string, search: URLSearchParams): string {
 		withSearch(target.endsWith('/') ? target : `${target}/`, search)
 
 	if (path === '/') return page('/explorer/')
-	if (path === '/llms.txt' || path === '/llms-full.txt')
-		return `${origin}/explorer.md`
+	if (path === '/llms.txt' || path === '/llms-full.txt') return '/explorer.md'
 	if (samePaths.has(path)) return page(`/explorer${path}`)
 
 	if (segments.length === 1) {
