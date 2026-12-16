@@ -6,6 +6,7 @@ import {
 } from '#lib/explorer-indexing'
 import { checkRateLimit } from '#lib/server/rate-limit'
 import { checkRequestGuard } from '#lib/server/request-guard'
+import { getTempoComLocation } from '#lib/tempo-com-redirect'
 
 export const redirects: Array<{
 	from: RegExp
@@ -117,6 +118,9 @@ export default Sentry.withSentry(
 	}),
 	{
 		fetch: async (request, env, _context) => {
+			const tempoComLocation = getTempoComLocation(request.url)
+			if (tempoComLocation) return Response.redirect(tempoComLocation, 308)
+
 			const hostPolicy = getExplorerHostPolicy(request.url)
 			if (hostPolicy?.type === 'redirect') {
 				return Response.redirect(hostPolicy.location, 308)
