@@ -20,7 +20,7 @@ RUN bun build \
 
 # Build each pinned solar compiler (container/solar-builds.json) from source: solar publishes no
 # binaries for arbitrary commits. Each lands in /opt/solar/<rev>/bin/solar, where compiler.ts finds it.
-FROM rust:1.99-bookworm AS solar
+FROM rust:1.100-bookworm AS solar
 COPY container/solar-builds.json /tmp/solar-builds.json
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
   --mount=type=cache,target=/usr/local/cargo/git \
