@@ -841,6 +841,60 @@ describe('handleMcp', () => {
 		})
 	})
 
+	it('keeps skill file extensions in search citations from metadata, URLs and item keys', async () => {
+		const base = 'https://tempo.com/developers'
+		const items = [
+			{
+				key: 'tempo/skill',
+				metadata: { url: `${base}/SKILL.md?ref=search#top` },
+			},
+			{ key: `${base}/wallet/SKILL.md` },
+			{ key: 'tempo/docs_SKILL.md' },
+			{ key: 'tempo/docs_guide.md' },
+		]
+		const res = await handleMcp(
+			new Request('https://mcp.tempo.xyz/', {
+				method: 'POST',
+				body: JSON.stringify({
+					jsonrpc: '2.0',
+					id: 60,
+					method: 'tools/call',
+					params: {
+						name: 'search',
+						arguments: {
+							query: 'docs skills',
+							source: 'tempo',
+							max_results: 4,
+						},
+					},
+				}),
+			}),
+			{
+				instance: instance(async () => ({
+					search_query: 'docs skills',
+					chunks: items.map((item, index) => ({
+						id: String(index),
+						type: 'text' as const,
+						score: 1 - index / 10,
+						text: 'Documentation',
+						item,
+					})),
+				})),
+				sources: [{ id: 'tempo', base }],
+			},
+		)
+
+		const text = await textContent(res)
+		expect(
+			text.result.chunks.map((chunk: { url: string }) => chunk.url),
+		).toEqual([
+			`${base}/SKILL.md`,
+			`${base}/wallet/SKILL.md`,
+			`${base}/docs/SKILL.md`,
+			`${base}/docs/guide`,
+		])
+	})
+
 	it('reconstructs compact result URLs from source item keys', async () => {
 		const res = await handleMcp(
 			new Request('https://mcp.tempo.xyz/', {
