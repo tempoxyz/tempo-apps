@@ -88,10 +88,31 @@ const tempoDocsOrigins = new Set([
 	'https://www.tempo.xyz',
 ])
 
+// Bound work before parsing a URL or allocating one entry per path segment.
+export const MAX_DOC_URL_CHARS = 8192
+
+// Validate before URL normalization removes dot segments. Reject encoded
+// separators and nested escapes so a downstream decoder cannot change the path.
+export function isSafePagePath(path: string): boolean {
+	try {
+		return path.split('/').every((segment) => {
+			const decoded = decodeURIComponent(segment)
+			return (
+				decoded.trim() !== '.' &&
+				decoded.trim() !== '..' &&
+				!/[\\/%?#\p{Cc}]/u.test(decoded)
+			)
+		})
+	} catch {
+		return false
+	}
+}
+
 export function resolveSourcePageUrl(
 	raw: string,
 	base: string,
 ): URL | undefined {
+	if (raw.length > MAX_DOC_URL_CHARS) return undefined
 	try {
 		const root = new URL(base)
 		const prefix = root.pathname.replace(/\/+$/, '')
@@ -122,6 +143,7 @@ export function resolveSourcePageUrl(
 				!url.pathname.startsWith(`${prefix}/`))
 		)
 			return undefined
+		if (!isSafePagePath(url.pathname)) return undefined
 		url.hash = ''
 		url.search = ''
 		return url
