@@ -824,3 +824,52 @@ describe('runVerificationJob – library call protection', () => {
 		)
 	})
 })
+
+describe('runVerificationJob – solc version normalization and validation', () => {
+	it('rejects a bogus commit suffix without persisting a compilation', async () => {
+		const jobId = globalThis.crypto.randomUUID()
+		await insertJobRow(jobId)
+
+		await runVerificationJob(
+			env,
+			{
+				...JOB_DEFAULTS,
+				jobId,
+				compilerVersion: '0.8.30+commit.deadbeef',
+			},
+			{ ...makeClientStub(), ...makeContainerStub() },
+		)
+
+		const job = await getJobRow(jobId)
+		expect(job?.completedAt).not.toBeNull()
+		expect(job?.errorCode).toBe('compiler_version_mismatch')
+		expect(job?.verifiedContractId).toBeNull()
+
+		const db = drizzle(env.CONTRACTS_DB)
+		expect(await db.select().from(DB.compiledContractsTable)).toHaveLength(0)
+		expect(await db.select().from(DB.verifiedContractsTable)).toHaveLength(0)
+	})
+
+	it('stores the canonical version from compiler metadata when a tag-only version is submitted', async () => {
+		const jobId = globalThis.crypto.randomUUID()
+		await insertJobRow(jobId)
+
+		await runVerificationJob(
+			env,
+			{
+				...JOB_DEFAULTS,
+				jobId,
+				compilerVersion: 'v0.8.30',
+			},
+			{ ...makeClientStub(), ...makeContainerStub() },
+		)
+
+		const job = await getJobRow(jobId)
+		expect(job?.errorCode).toBeNull()
+		expect(job?.verifiedContractId).not.toBeNull()
+
+		const db = drizzle(env.CONTRACTS_DB)
+		const [compilation] = await db.select().from(DB.compiledContractsTable)
+		expect(compilation?.version).toBe('0.8.30+commit.73712a01')
+	})
+})
