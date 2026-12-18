@@ -851,6 +851,7 @@ describe('handleMcp', () => {
 			{ key: `${base}/wallet/SKILL.md` },
 			{ key: 'tempo/docs_SKILL.md' },
 			{ key: 'tempo/docs_guide.md' },
+			{ key: 'tempo/developers.md' },
 		]
 		const res = await handleMcp(
 			new Request('https://mcp.tempo.xyz/', {
@@ -864,7 +865,7 @@ describe('handleMcp', () => {
 						arguments: {
 							query: 'docs skills',
 							source: 'tempo',
-							max_results: 4,
+							max_results: 5,
 						},
 					},
 				}),
@@ -892,6 +893,7 @@ describe('handleMcp', () => {
 			`${base}/wallet/SKILL.md`,
 			`${base}/docs/SKILL.md`,
 			`${base}/docs/guide`,
+			base,
 		])
 	})
 

@@ -1396,7 +1396,7 @@ function urlFromKey(key: string, sources: Source[]): string | undefined {
 	const source = sources.find((entry) => entry.id === sourceId)
 	if (!source) return undefined
 
-	const path = key.slice(slash + 1).replace(/_/g, '/')
+	const path = publicDocsPath(key.slice(slash + 1).replace(/_/g, '/'))
 	if (!path) return source.base
 	try {
 		const url = resolveSourcePageUrl(`/${path}`, source.base)
@@ -1411,16 +1411,15 @@ function urlFromKey(key: string, sources: Source[]): string | undefined {
 	}
 }
 
+// SKILL.md is a standalone file, not the Markdown view of an HTML page.
+function publicDocsPath(path: string): string {
+	return /(^|\/)SKILL\.md$/.test(path) ? path : path.replace(/\.md$/i, '')
+}
+
 function publicDocsUrl(url: string): string {
 	try {
 		const parsed = new URL(url)
-		// SKILL.md is a standalone file, not the Markdown view of an HTML page.
-		if (
-			/\.md$/i.test(parsed.pathname) &&
-			!parsed.pathname.endsWith('/SKILL.md')
-		) {
-			parsed.pathname = parsed.pathname.slice(0, -'.md'.length)
-		}
+		parsed.pathname = publicDocsPath(parsed.pathname)
 		parsed.hash = ''
 		parsed.search = ''
 		return parsed.toString().replace(/\/$/, '')
