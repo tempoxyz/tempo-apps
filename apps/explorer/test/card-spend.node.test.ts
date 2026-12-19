@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { mockLog, mockReceipt } from '#lib/demo'
+import { toPastTenseEvent } from '#lib/domain/action-label'
 import { parseKnownEvents } from '#lib/domain/known-events'
+import { renderReceiptText } from '#lib/domain/receipt-text'
 import { getEventName } from '#lib/domain/tx-event-groups'
 import {
 	cardPrivateSpendFrom,
@@ -24,6 +26,29 @@ describe('private card spend from a Zone', () => {
 	const events = parseKnownEvents(
 		mockReceipt(logs, cardPrivateSpendFrom, cardPrivateSpendHash),
 	)
+
+	it('uses the same card payment label in the display and text export', () => {
+		const spend = events.find((event) => event.type === 'card private spend')!
+		const displayed = toPastTenseEvent(spend)
+		expect(displayed.parts[0]).toEqual({
+			type: 'action',
+			value: 'Card Payment',
+		})
+		expect(displayed.parts.slice(1)).toEqual(spend.parts.slice(1))
+		expect(displayed.note).toEqual(spend.note)
+		expect(displayed.meta?.from).toBeUndefined()
+		const text = renderReceiptText(
+			{
+				block: { timestamp: 1_790_884_010n },
+				receipt: mockReceipt(logs, cardPrivateSpendFrom, cardPrivateSpendHash),
+			},
+			{ events: [spend], fee: 0, feeBreakdown: [], feeDisplay: '0' },
+		)
+		expect(text).toContain('1. CARD PAYMENT')
+		expect(text).toContain('FUNDING: PRIVATE (ZONE)')
+		expect(text).toContain('CHANGE TO ZONE:')
+		expect(text).not.toContain('SETTLED BY:')
+	})
 
 	it('summarizes the spend instead of the hops through the router and program', () => {
 		const text = events.map((event) =>

@@ -55,6 +55,14 @@ const orderFilledTopic = toEventSelector(
 
 const HIDDEN_FIELDS = new Set(['signer', 'status'])
 const GENERIC_ACTIVITY_TYPES = new Set(['approval', 'burn', 'mint', 'transfer'])
+/** Indexer titles ("Token transferred", "Tokens swapped") as explorer actions. */
+const GENERIC_ACTIVITY_ACTIONS: Record<string, string> = {
+	approval: 'Approve',
+	burn: 'Burn',
+	mint: 'Mint',
+	swap: 'Swap',
+	transfer: 'Transfer',
+}
 const ZONE_EVENT_TYPES = new Set([
 	'zone deposit',
 	'zone encrypted deposit',
@@ -180,17 +188,22 @@ function vaultActivityEvent(activity: TransactionActivity): KnownEvent | null {
 		destinationToken,
 	)
 	if (!source || !destination) return null
+	// Withdrawals lead with the assets received; shares are secondary.
 	return {
 		type: activity.type,
-		parts: [
-			{
-				type: 'action',
-				value: isDeposit ? 'Deposit to Earn' : 'Withdraw from Earn',
-			},
-			source,
-			{ type: 'text', value: 'for' },
-			destination,
-		],
+		parts: isDeposit
+			? [
+					{ type: 'action', value: 'Deposit to Earn' },
+					source,
+					{ type: 'text', value: 'for' },
+					destination,
+				]
+			: [
+					{ type: 'action', value: 'Withdraw from Earn' },
+					destination,
+					{ type: 'text', value: 'using' },
+					source,
+				],
 	}
 }
 
@@ -272,10 +285,12 @@ export function selectTransactionDescriptionEvents(params: {
 	const hasMeaningfulActivity = indexedEvents.some(
 		(event) => !isNonceIncrementedEvent(event),
 	)
-	const activityEvents =
+	const activityEvents = labelProvenSends(
 		calls.length > 0 || batchEvents.length > 0 || hasMeaningfulActivity
 			? indexedEvents.filter((event) => !isNonceIncrementedEvent(event))
-			: indexedEvents
+			: indexedEvents,
+		fallbackEvents,
+	)
 	const representedPrivateZoneDirections = new Set(
 		activityEvents.flatMap((event) => {
 			const direction = privateZoneEventDirection(event)
@@ -293,6 +308,55 @@ export function selectTransactionDescriptionEvents(params: {
 	})
 	const events = [...batchEvents, ...supplementalZoneEvents, ...activityEvents]
 	return !hasPrivateZoneActivity ? [...unmatchedCalls, ...events] : events
+}
+
+/**
+ * Indexed transfers carry no intent. Label one "Send" only when the decoded
+ * receipt proved the same movement was a direct transfer call by its sender.
+ */
+function labelProvenSends(
+	events: readonly KnownEvent[],
+	decodedEvents: readonly KnownEvent[],
+): KnownEvent[] {
+	// Each proven send relabels one matching transfer: identical movements a
+	// contract started in the same transaction stay transfers.
+	const proven = new Map<string, number>()
+	for (const event of decodedEvents) {
+		if (event.type !== 'send' || actionOf(event) !== 'Send') continue
+		const key = transferKey(event)
+		if (key) proven.set(key, (proven.get(key) ?? 0) + 1)
+	}
+	if (proven.size === 0) return [...events]
+	return events.map((event) => {
+		if (event.type !== 'transfer' || actionOf(event) !== 'Transfer')
+			return event
+		const key = transferKey(event)
+		const count = key ? (proven.get(key) ?? 0) : 0
+		if (!key || count === 0) return event
+		proven.set(key, count - 1)
+		return {
+			...event,
+			parts: event.parts.map((part) =>
+				part.type === 'action' ? { ...part, value: 'Send' } : part,
+			),
+		}
+	})
+}
+
+function actionOf(event: KnownEvent): string | undefined {
+	return event.parts.find((part) => part.type === 'action')?.value
+}
+
+function transferKey(event: KnownEvent): string | undefined {
+	const { from, to } = event.meta ?? {}
+	const amount = event.parts.find((part) => part.type === 'amount')
+	if (!from || !to || amount?.type !== 'amount') return undefined
+	return [
+		from.toLowerCase(),
+		to.toLowerCase(),
+		amount.value.token.toLowerCase(),
+		amount.value.value.toString(),
+	].join(':')
 }
 
 function isEarnReceiptSummary(event: KnownEvent): boolean {
@@ -344,7 +408,12 @@ function activityAddress(
 }
 
 function activityParts(activity: TransactionActivity): KnownEventPart[] {
-	const parts: KnownEventPart[] = [{ type: 'action', value: activity.title }]
+	const parts: KnownEventPart[] = [
+		{
+			type: 'action',
+			value: GENERIC_ACTIVITY_ACTIONS[activity.type] ?? activity.title,
+		},
+	]
 	const source = amountPart(activity.data, 'sourceAmount', 'sourceToken')
 	const destination = amountPart(
 		activity.data,
