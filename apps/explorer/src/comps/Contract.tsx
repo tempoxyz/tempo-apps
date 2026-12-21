@@ -41,6 +41,24 @@ function proxyTypeUrl(type: ProxyType | undefined): string {
 	return type ? proxyTypeUrls[type] : proxyTypeUrls['EIP-1967']
 }
 
+function hasFunctions(abi: Abi | null | undefined): abi is Abi {
+	return Boolean(abi?.some((item) => item.type === 'function'))
+}
+
+function functionKey(item: Abi[number]): string | null {
+	if (item.type !== 'function') return null
+	return `${item.name}(${item.inputs.map((input) => input.type).join(',')})`
+}
+
+/** True when `abi` has a function that `other` lacks. */
+function hasFunctionsMissingFrom(abi: Abi, other: Abi): boolean {
+	const otherKeys = new Set(other.map(functionKey))
+	return abi.some((item) => {
+		const key = functionKey(item)
+		return key !== null && !otherKeys.has(key)
+	})
+}
+
 function InferredAbiNotice({ abi }: { abi: Abi }): React.JSX.Element | null {
 	if (!isInferredAbi(abi)) return null
 	return (
@@ -389,14 +407,60 @@ export function InteractTabContent(props: {
 
 	const isProxy = proxyInfo?.isProxy ?? false
 	const delegationVerified = proxyInfo?.delegationVerified ?? false
+	const implementationAddress = proxyInfo?.implementationAddress
+	// Event-only ABIs (bundled for log decoding) can't drive forms.
+	const implHasFunctions = hasFunctions(implAbi)
 	const useImplementationAbi =
-		isProxy && (delegationVerified || trustUnverifiedProxy)
+		isProxy && implHasFunctions && (delegationVerified || trustUnverifiedProxy)
+	// The route's ABI may come from whatsabi following the same proxy claim, so
+	// an unverified proxy falls back to its own ABI, loaded without following.
+	const holdBackProxyClaim =
+		isProxy && !delegationVerified && !trustUnverifiedProxy
 
 	const abi = resolveInteractAbi({
 		address,
-		abi: props.abi,
+		abi: holdBackProxyClaim ? (proxyAbi ?? undefined) : props.abi,
 		implementationAbi: useImplementationAbi ? implAbi : null,
 	})
+
+	const unverifiedProxyBanner = isProxy &&
+		implementationAddress &&
+		!delegationVerified && (
+			<div className="flex flex-col gap-[6px] px-[16px] py-[10px] bg-warning-subtle border-b border-solid border-warning copy-13">
+				<div className="flex flex-wrap items-center gap-[8px]">
+					<span className="inline-flex items-center px-[6px] py-[2px] rounded border border-warning text-warning label-12 font-medium">
+						Unverified proxy
+					</span>
+					<span className="text-secondary">Claims implementation:</span>
+					<Link
+						to="/address/$address"
+						params={{ address: implementationAddress }}
+						search={{ tab: 'interact' }}
+						className="font-mono label-12 text-accent hover:underline"
+					>
+						{implementationAddress.slice(0, 10)}...
+						{implementationAddress.slice(-8)}
+					</Link>
+				</div>
+				<p className="text-secondary">
+					This contract's {proxyInfo?.type} storage or implementation() call
+					names that address, but its code isn't a known proxy, so the explorer
+					can't confirm calls are forwarded there. Transactions go to this
+					contract's own code.
+				</p>
+				{implHasFunctions && (
+					<button
+						type="button"
+						onClick={() => setTrustUnverifiedProxy(!trustUnverifiedProxy)}
+						className="w-fit text-accent hover:underline cursor-pointer press-down label-12"
+					>
+						{trustUnverifiedProxy
+							? 'Show this contract’s own ABI'
+							: 'Use the implementation ABI anyway'}
+					</button>
+				)}
+			</div>
+		)
 
 	if (props.isLoadingContractInfo || isLoadingProxy) {
 		return (
@@ -410,57 +474,30 @@ export function InteractTabContent(props: {
 
 	if (!abi) {
 		return (
-			<div className="rounded-body bg-card-header p-[18px] h-full">
-				<p className="copy-14 font-medium text-tertiary">
-					No ABI available for this contract.
-				</p>
+			<div className="flex flex-col h-full">
+				{unverifiedProxyBanner}
+				<div className="rounded-body bg-card-header p-[18px] h-full">
+					<p className="copy-14 font-medium text-tertiary">
+						No ABI available for this contract.
+					</p>
+				</div>
 			</div>
 		)
 	}
 
-	const implementationAddress = proxyInfo?.implementationAddress
-	const hasProxyFunctions = proxyAbi && proxyAbi.length > 0
-	const viaProxy = useImplementationAbi && Boolean(implAbi?.length)
+	const viaProxy = useImplementationAbi
+	// Show the proxy's own functions only when they aren't already the main
+	// forms and add something the implementation ABI doesn't have.
+	const showProxyFunctions =
+		isProxy &&
+		proxyAbi !== null &&
+		abi !== proxyAbi &&
+		hasFunctionsMissingFrom(proxyAbi, abi)
 
 	return (
 		<div className="flex flex-col h-full [&>*:last-child]:border-b-transparent">
 			{/* Proxy Info Banner */}
-			{isProxy && implementationAddress && !delegationVerified && (
-				<div className="flex flex-col gap-[6px] px-[16px] py-[10px] bg-warning-subtle border-b border-solid border-warning copy-13">
-					<div className="flex flex-wrap items-center gap-[8px]">
-						<span className="inline-flex items-center px-[6px] py-[2px] rounded border border-warning text-warning label-12 font-medium">
-							Unverified proxy
-						</span>
-						<span className="text-secondary">Claims implementation:</span>
-						<Link
-							to="/address/$address"
-							params={{ address: implementationAddress }}
-							search={{ tab: 'interact' }}
-							className="font-mono label-12 text-accent hover:underline"
-						>
-							{implementationAddress.slice(0, 10)}...
-							{implementationAddress.slice(-8)}
-						</Link>
-					</div>
-					<p className="text-secondary">
-						This contract's {proxyInfo?.type} storage or implementation() call
-						names that address, but its code isn't a known proxy, so the
-						explorer can't confirm calls are forwarded there. Transactions go to
-						this contract's own code.
-					</p>
-					{implAbi && implAbi.length > 0 && (
-						<button
-							type="button"
-							onClick={() => setTrustUnverifiedProxy(!trustUnverifiedProxy)}
-							className="w-fit text-accent hover:underline cursor-pointer press-down label-12"
-						>
-							{trustUnverifiedProxy
-								? 'Show this contract’s own ABI'
-								: 'Use the implementation ABI anyway'}
-						</button>
-					)}
-				</div>
-			)}
+			{unverifiedProxyBanner}
 			{isProxy && implementationAddress && delegationVerified && (
 				<div className="flex items-center gap-[8px] px-[16px] py-[10px] bg-accent/10 border-b border-solid border-distinct copy-13">
 					<a
@@ -511,7 +548,7 @@ export function InteractTabContent(props: {
 			</CollapsibleSection>
 
 			{/* Proxy Contract Functions Section */}
-			{viaProxy && hasProxyFunctions && (
+			{showProxyFunctions && (
 				<CollapsibleSection
 					title="Proxy Contract Functions"
 					expanded={proxyFunctionsExpanded}
