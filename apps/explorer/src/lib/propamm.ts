@@ -42,24 +42,24 @@ export const propAmmPools: Record<number, readonly PropAmmPoolConfig[]> = {
 			pairIndex: 1,
 		},
 		{
+			// PRIME/OUSD, oracle-managed
+			version: 'managed',
+			address: '0x05322360d9df60c0edb89390899a743e598b99f2',
+			pairIndex: 2,
+		},
+		{
+			// PRIME/OUSD, oracle-managed
+			version: 'managed',
+			address: '0x8d37a9b4aa1fbfd3786859999e24ff36f6184127',
+			pairIndex: 0,
+		},
+		{
 			// EURC.e/OUSD
 			version: 'v2',
 			address: '0x26ec6abf0da64f00e8bd342de9b89e0c7646e3e3',
 			pairIndex: 0,
 			base: '0x20c0000000000000000000001621e21F71CF12fb',
 			quote: '0x20c0000000000000000000006a37DA5C996874BE',
-		},
-		{
-			// PRIME/USDC.e
-			version: 'v1',
-			address: '0x2c22026217d2275f1883febf161863dc0b0a43b2',
-			pairIndex: 0,
-		},
-		{
-			// USDY/USDC.e
-			version: 'v1',
-			address: '0xa83da77c096a64ee730c6af28811f6db89ff462a',
-			pairIndex: 0,
 		},
 		{
 			// PRIME/pathUSD

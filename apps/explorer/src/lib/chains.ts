@@ -1,5 +1,5 @@
 import { tempoDevnet as tempoDevnet_, tempo, tempoModerato } from 'viem/chains'
-import { alphausd, pathusd } from 'viem/tokens'
+import { pathusd } from 'viem/tokens'
 import { DEVNET_RPC_HOST } from './network'
 
 export const tempoMainnet = tempo.extend({
@@ -7,7 +7,7 @@ export const tempoMainnet = tempo.extend({
 })
 
 export const tempoTestnet = tempoModerato.extend({
-	feeToken: alphausd.addresses[tempoModerato.id],
+	feeToken: pathusd.addresses[tempoModerato.id],
 })
 
 const devnetChain = {

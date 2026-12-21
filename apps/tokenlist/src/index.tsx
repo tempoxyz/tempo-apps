@@ -36,13 +36,84 @@ type TokenListInfo = {
 }
 
 /**
- * Fetches the chain's tokenlist from the Tempo API. Returns `null` when
- * the chain is unsupported or the request fails (callers map this to 404).
+ * How long a chain's tokenlist is served from cache, in seconds. The list
+ * changes only when the verified-token set does, and the Tempo API already
+ * allows anonymous callers a five-minute freshness window.
+ */
+const tokenListMaxAge = 60
+
+/** `Cache-Control` for a tokenlist response that expires in `maxAge` seconds. */
+function tokenListCacheControl(maxAge: number): string {
+	return `public, max-age=${maxAge}`
+}
+
+/** Header on cache entries holding when the list was read, in epoch ms. */
+const fetchedAtHeader = 'X-Tokenlist-Fetched-At'
+
+/** A chain's tokenlist and how many more seconds it may be served. */
+type CachedTokenList = {
+	tokenlist: TokenListInfo
+	maxAge: number
+}
+
+/**
+ * The cache key for a chain's tokenlist: a URL on this Worker's own host, so
+ * the entry lives in its zone, and without the API key.
+ */
+function tokenListCacheKey(origin: string, chainId: number): Request {
+	return new Request(new URL(`/__cache/tokenlist/${chainId}`, origin))
+}
+
+/** The Workers default cache, or `undefined` outside the Workers runtime. */
+function defaultCache(): Cache | undefined {
+	if (typeof caches === 'undefined') return undefined
+	return (caches as unknown as { default?: Cache }).default
+}
+
+/**
+ * Reads a chain's tokenlist from the cache. A cache error is treated as a
+ * miss so the request falls through to the Tempo API.
+ */
+async function readCachedTokenList(
+	cache: Cache,
+	cacheKey: Request,
+): Promise<CachedTokenList | null> {
+	try {
+		const cached = await cache.match(cacheKey)
+		if (!cached) return null
+
+		const fetchedAt = Number(cached.headers.get(fetchedAtHeader))
+		const age = Number.isFinite(fetchedAt)
+			? Math.max(0, Math.floor((Date.now() - fetchedAt) / 1000))
+			: 0
+		return {
+			tokenlist: (await cached.json()) as TokenListInfo,
+			maxAge: Math.max(0, tokenListMaxAge - age),
+		}
+	} catch (error) {
+		console.warn('tokenlist cache read failed', error)
+		return null
+	}
+}
+
+/**
+ * Fetches the chain's tokenlist from the Tempo API, through the Cache API
+ * for {@link tokenListMaxAge} seconds. Returns `null` when the chain is
+ * unsupported or the request fails (callers map this to 404); failures are
+ * not cached, so a rate-limited or failed read is retried on the next request.
  */
 async function fetchTokenList(
 	env: Cloudflare.Env,
 	chainId: number,
-): Promise<TokenListInfo | null> {
+	origin: string,
+): Promise<CachedTokenList | null> {
+	const cache = defaultCache()
+	const cacheKey = tokenListCacheKey(origin, chainId)
+	if (cache) {
+		const cached = await readCachedTokenList(cache, cacheKey)
+		if (cached) return cached
+	}
+
 	const url = new URL('/v1/tokenlist', tempoApiUrl)
 	url.searchParams.set('chainId', String(chainId))
 
@@ -56,7 +127,23 @@ async function fetchTokenList(
 	const body = (await response.json()) as Partial<TokenListInfo>
 	if (!Array.isArray(body.tokens)) return null
 
-	return body as TokenListInfo
+	const tokenlist = body as TokenListInfo
+	try {
+		await cache?.put(
+			cacheKey,
+			new Response(JSON.stringify(tokenlist), {
+				headers: {
+					'Cache-Control': tokenListCacheControl(tokenListMaxAge),
+					'Content-Type': 'application/json',
+					[fetchedAtHeader]: String(Date.now()),
+				},
+			}),
+		)
+	} catch (error) {
+		console.warn('tokenlist cache write failed', error)
+	}
+
+	return { tokenlist, maxAge: tokenListMaxAge }
 }
 
 const tokenIconExtensions = ['svg', 'png'] as const
@@ -177,10 +264,15 @@ app.get('/list/:chain_id', async (context) => {
 	const chainId = Number(context.req.param('chain_id'))
 	if (!CHAIN_IDS.includes(chainId)) return context.notFound()
 
-	const tokenlist = await fetchTokenList(context.env, chainId)
-	if (!tokenlist) return context.notFound()
+	const result = await fetchTokenList(
+		context.env,
+		chainId,
+		new URL(context.req.url).origin,
+	)
+	if (!result) return context.notFound()
 
-	return context.json(tokenlist)
+	context.header('Cache-Control', tokenListCacheControl(result.maxAge))
+	return context.json(result.tokenlist)
 })
 
 // id could be symbol or address
@@ -190,10 +282,14 @@ app.get('/asset/:chain_id/:id', async (context) => {
 
 	if (!CHAIN_IDS.includes(chainId)) return context.notFound()
 
-	const tokenlist = await fetchTokenList(context.env, chainId)
-	if (!tokenlist) return context.notFound()
+	const result = await fetchTokenList(
+		context.env,
+		chainId,
+		new URL(context.req.url).origin,
+	)
+	if (!result) return context.notFound()
 
-	const asset = tokenlist.tokens.find(
+	const asset = result.tokenlist.tokens.find(
 		(token) =>
 			token.symbol?.toLowerCase() === id.toLowerCase() ||
 			token.address?.toLowerCase() === id.toLowerCase(),
@@ -201,21 +297,31 @@ app.get('/asset/:chain_id/:id', async (context) => {
 
 	if (!asset) return context.notFound()
 
+	context.header('Cache-Control', tokenListCacheControl(result.maxAge))
 	return context.json(asset)
 })
 
 app.get('/lists/all', async (context) => {
+	const origin = new URL(context.req.url).origin
 	const responses = await Promise.allSettled(
-		CHAIN_IDS.map((chainId) => fetchTokenList(context.env, chainId)),
+		CHAIN_IDS.map((chainId) => fetchTokenList(context.env, chainId, origin)),
 	)
 
-	const lists = responses
+	const results = responses
 		.map((response) =>
 			response.status === 'fulfilled' ? response.value : null,
 		)
-		.filter((tokenlist): tokenlist is TokenListInfo => tokenlist !== null)
+		.filter((result): result is CachedTokenList => result !== null)
 
-	return context.json(lists)
+	// A partial result (a chain's read failed) is not cached downstream; a
+	// complete one expires with its oldest chain.
+	context.header(
+		'Cache-Control',
+		results.length === CHAIN_IDS.length
+			? tokenListCacheControl(Math.min(...results.map((r) => r.maxAge)))
+			: 'no-store',
+	)
+	return context.json(results.map((result) => result.tokenlist))
 })
 
 export default app satisfies ExportedHandler<Cloudflare.Env>
