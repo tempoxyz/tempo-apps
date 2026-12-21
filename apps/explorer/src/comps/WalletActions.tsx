@@ -49,7 +49,8 @@ export function WalletActions(
 	const handleConnectOrSwitch = () => {
 		if (!isConnected) {
 			const primaryConnector = supported[0]
-			if (primaryConnector) connect.mutate({ connector: primaryConnector })
+			if (primaryConnector)
+				connect.mutate({ connector: primaryConnector, chainId: TEMPO_CHAIN_ID })
 			return
 		}
 		if (!isOnTempoChain) {

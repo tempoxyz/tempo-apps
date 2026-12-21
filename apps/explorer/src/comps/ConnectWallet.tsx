@@ -102,7 +102,7 @@ function ConnectWalletInner({
 						onClick={() => {
 							setPendingId(connector.id)
 							connect.mutate(
-								{ connector },
+								{ connector, chainId: TEMPO_CHAIN_ID },
 								{
 									onSettled: () => setPendingId(null),
 								},
