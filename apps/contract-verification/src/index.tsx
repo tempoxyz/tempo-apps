@@ -22,6 +22,7 @@ import {
 	chainRegistry,
 	resolveAuthToken,
 } from '#lib/chain-registry.ts'
+import { clientKey } from '#lib/client-key.ts'
 import { configureLogger, getLogger, withContext } from '#lib/logger.ts'
 import { getOpenApiSpec } from '#lib/openapi.ts'
 import { lookupAllChainContractsRoute, lookupRoute } from '#route.lookup.ts'
@@ -96,11 +97,7 @@ app.use(async (context, next) => {
 
 	return rateLimiter<AppEnv>({
 		binding: context.env.RATE_LIMITER,
-		keyGenerator: (rateLimitContext) =>
-			(rateLimitContext.req.header('X-Real-IP') ??
-				rateLimitContext.req.header('CF-Connecting-IP') ??
-				rateLimitContext.req.header('X-Forwarded-For')) ||
-			'',
+		keyGenerator: (rateLimitContext) => clientKey(rateLimitContext.req.raw),
 		message: { error: 'Rate limit exceeded', retryAfter: '60s' },
 	})(context, next)
 })
