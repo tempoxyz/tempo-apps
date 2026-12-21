@@ -62,8 +62,11 @@ function ConnectWalletInner({
 	)
 	const chains = useChains()
 	const switchChain = useSwitchChain()
-	const isSupported = chains.some((c) => c.id === chain?.id)
-	const blockExplorerUrl = chains[0].blockExplorers?.default.url
+	// Contract writes only run on Tempo, so any other chain (including other
+	// configured ones such as localnet) gets the switch prompt.
+	const tempoChain = chains.find((c) => c.id === TEMPO_CHAIN_ID) ?? chains[0]
+	const isSupported = chain?.id === TEMPO_CHAIN_ID
+	const blockExplorerUrl = tempoChain.blockExplorers?.default.url
 
 	const hasConnectorOptions = injectedConnectors.length > 0
 
@@ -102,7 +105,7 @@ function ConnectWalletInner({
 						onClick={() => {
 							setPendingId(connector.id)
 							connect.mutate(
-								{ connector, chainId: TEMPO_CHAIN_ID },
+								{ connector },
 								{
 									onSettled: () => setPendingId(null),
 								},
@@ -142,7 +145,7 @@ function ConnectWalletInner({
 					variant="accent"
 					onClick={() =>
 						switchChain.mutate({
-							chainId: chains[0].id,
+							chainId: tempoChain.id,
 							addEthereumChainParameter: {
 								...(blockExplorerUrl
 									? { blockExplorerUrls: [blockExplorerUrl] }
