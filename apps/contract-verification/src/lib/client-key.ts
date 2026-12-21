@@ -3,6 +3,8 @@ export function clientKey(request: Request): string {
 	const ip = request.headers.get('cf-connecting-ip')
 	if (!ip) return 'unknown'
 	if (ip.includes('.')) return ip
+	// Hex IPv4-mapped addresses (::ffff:cb00:7107) are single IPv4 clients.
+	if (ip.toLowerCase().startsWith('::ffff:')) return ip.toLowerCase()
 	return ipv6Prefix(ip)
 }
 

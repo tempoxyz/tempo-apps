@@ -23,6 +23,14 @@ describe('clientKey', () => {
 		).toEqual(['2001:db8:abcd:12', '2001:db8:abcd:12', '2001:db8:abcd:12'])
 	})
 
+	it('keys hex ipv4-mapped clients by full address', () => {
+		expect(
+			['::ffff:cb00:7107', '::FFFF:cb00:7108'].map((ip) =>
+				clientKey(request({ 'cf-connecting-ip': ip })),
+			),
+		).toEqual(['::ffff:cb00:7107', '::ffff:cb00:7108'])
+	})
+
 	it('ignores X-Real-IP and X-Forwarded-For', () => {
 		expect(
 			clientKey(
