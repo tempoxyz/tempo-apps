@@ -13,7 +13,9 @@ import {
 	sourcifyError,
 	filterSourcesByCompilerMetadata,
 	getCompilerMetadataSourcePaths,
+	getCompilerMetadataVersion,
 	getCreationTransactionMetadata,
+	resolveSolcVersion,
 	normalizeSourcePath,
 	type CreationTransactionClient,
 } from '#lib/utilities.ts'
@@ -1190,6 +1192,33 @@ async function runVerificationJob(
 			return
 		}
 
+		const compilerName = isVyper
+			? 'vyper'
+			: isSolarCompilerVersion(compilerVersion)
+				? 'solar'
+				: 'solc'
+		const storedCompilerVersion =
+			compilerName === 'solc'
+				? resolveSolcVersion(compilerVersion, compiledContract.metadata)
+				: compilerVersion
+		if (storedCompilerVersion === null) {
+			const metadataVersion = getCompilerMetadataVersion(
+				compiledContract.metadata,
+			)
+			await db
+				.update(verificationJobsTable)
+				.set({
+					completedAt: new Date().toISOString(),
+					errorCode: 'compiler_version_mismatch',
+					errorData: JSON.stringify({
+						message: `Requested compilerVersion ${compilerVersion} does not match compiled metadata version ${metadataVersion}`,
+					}),
+					compilationTime: Date.now() - startTime,
+				})
+				.where(eq(verificationJobsTable.id, jobId))
+			return
+		}
+
 		const deployedObject = compiledContract.evm.deployedBytecode.object
 		const bytecodeObject = compiledContract.evm.bytecode.object
 		const compiledBytecode = deployedObject.startsWith('0x')
@@ -1439,11 +1468,6 @@ async function runVerificationJob(
 		}
 
 		// Get or create compiled contract
-		const compilerName = isVyper
-			? 'vyper'
-			: isSolarCompilerVersion(compilerVersion)
-				? 'solar'
-				: 'solc'
 		const existingCompilation = await db
 			.select({ id: compiledContractsTable.id })
 			.from(compiledContractsTable)
@@ -1451,7 +1475,7 @@ async function runVerificationJob(
 				and(
 					eq(compiledContractsTable.runtimeCodeHash, runtimeCodeHashSha256),
 					eq(compiledContractsTable.compiler, compilerName),
-					eq(compiledContractsTable.version, compilerVersion),
+					eq(compiledContractsTable.version, storedCompilerVersion),
 				),
 			)
 			.limit(1)
@@ -1501,7 +1525,7 @@ async function runVerificationJob(
 			await db.insert(compiledContractsTable).values({
 				id: compilationId,
 				compiler: compilerName,
-				version: compilerVersion,
+				version: storedCompilerVersion,
 				language: stdJsonInput.language,
 				name: contractName,
 				// Normalized like the stored source paths, so the name always points at one of them.

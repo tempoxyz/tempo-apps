@@ -78,6 +78,50 @@ export function getCompilerMetadataSourcePaths(
 	return new Set(Object.keys(sources))
 }
 
+export function getCompilerMetadataVersion(
+	metadata: string | undefined,
+): string | null {
+	if (!metadata) return null
+
+	let parsedMetadata: unknown
+	try {
+		parsedMetadata = JSON.parse(metadata)
+	} catch {
+		return null
+	}
+
+	if (typeof parsedMetadata !== 'object' || parsedMetadata === null) {
+		return null
+	}
+
+	const compiler = (parsedMetadata as { compiler?: unknown }).compiler
+	if (typeof compiler !== 'object' || compiler === null) return null
+
+	const version = (compiler as { version?: unknown }).version
+	return typeof version === 'string' && version.length > 0 ? version : null
+}
+
+/**
+ * Resolves the canonical solc version from compiler metadata and rejects a caller-supplied
+ * `+commit.` suffix that disagrees with the binary that actually ran.
+ */
+export function resolveSolcVersion(
+	requestedVersion: string,
+	metadata: string | undefined,
+): string | null {
+	const metadataVersion = getCompilerMetadataVersion(metadata)
+	if (!metadataVersion) return requestedVersion
+
+	const cleaned = requestedVersion.replace(/^v/, '')
+	if (cleaned.includes('+')) {
+		return cleaned === metadataVersion ? metadataVersion : null
+	}
+	return metadataVersion === cleaned ||
+		metadataVersion.startsWith(`${cleaned}+`)
+		? metadataVersion
+		: null
+}
+
 export function filterSourcesByCompilerMetadata<T>(
 	sources: Record<string, T>,
 	metadata: string | undefined,

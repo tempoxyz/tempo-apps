@@ -19,13 +19,16 @@ const VYPER_GITHUB_RELEASES_URL = `${GITHUB_BASE_URL}/vyperlang/vyper/releases/d
 const DOWNLOAD_TIMEOUT_MS = 120_000
 
 export async function getSolcPath(requestedVersion: string) {
+	const version = cleanSolcVersion(requestedVersion)
+	const tagVersion = version.split('+')[0] ?? version
+
 	await NodeFS.mkdir(SOLC_CACHE_DIR, { recursive: true })
 
-	const version = cleanSolcVersion(requestedVersion)
-	const [tagVersion] = version.split('+')
-
-	const fsPath = `${SOLC_CACHE_DIR}/solc-${version}`
-	return installOnce(fsPath, () => downloadSolc(version, tagVersion ?? version))
+	// Key the cache by release tag so tag-only and +commit.<hex> requests share one binary per release.
+	// Share an in-flight download only between identical versions: the mirror fallback URL is built
+	// from the full version, so one request's bad suffix must not fail another's install.
+	const fsPath = `${SOLC_CACHE_DIR}/solc-${tagVersion}`
+	return installOnce(fsPath, () => downloadSolc(version, tagVersion), version)
 }
 
 async function downloadSolc(
@@ -137,23 +140,25 @@ const installsInFlight = new Map<string, Promise<string>>()
  * Returns `fsPath`, first installing the binary `download` returns there when it is missing.
  * Concurrent calls for one path share a single download, and the binary is written executable
  * under a unique name and renamed into place, so a file at `fsPath` is always complete and no
- * request runs, or overwrites, a half-written one.
+ * request runs, or overwrites, a half-written one. `inFlightKey` narrows which concurrent calls
+ * share a download (defaults to `fsPath`).
  */
 async function installOnce(
 	fsPath: string,
 	download: () => Promise<Uint8Array>,
+	inFlightKey = fsPath,
 ): Promise<string> {
 	const stat = await Bun.file(fsPath)
 		.stat()
 		.catch(() => null)
 	if (stat?.size) return fsPath
 
-	let install = installsInFlight.get(fsPath)
+	let install = installsInFlight.get(inFlightKey)
 	if (!install) {
 		install = download()
 			.then((binary) => writeExecutable(fsPath, binary))
-			.finally(() => installsInFlight.delete(fsPath))
-		installsInFlight.set(fsPath, install)
+			.finally(() => installsInFlight.delete(inFlightKey))
+		installsInFlight.set(inFlightKey, install)
 	}
 	return install
 }
