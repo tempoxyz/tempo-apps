@@ -5,6 +5,7 @@ import { RelativeTime } from '#comps/RelativeTime'
 import { TokenIcon } from '#comps/TokenIcon'
 import type { AccountType } from '#lib/account'
 import { cx } from '#lib/css'
+import { useIntegrationLabel } from '#lib/use-integration-label'
 import { PriceFormatter } from '#lib/formatting'
 import { useCopy } from '#lib/hooks'
 import CopyIcon from '~icons/lucide/copy'
@@ -28,6 +29,7 @@ export function AccountCard(props: AccountCard.Props): React.JSX.Element {
 		virtualAddressParts,
 	} = props
 
+	const integrationLabel = useIntegrationLabel(address)
 	const { copy, notifying } = useCopy()
 
 	const titleLabel = virtualAddressParts
@@ -93,6 +95,11 @@ export function AccountCard(props: AccountCard.Props): React.JSX.Element {
 							)}
 						</div>
 					</div>
+					{integrationLabel && (
+						<p className="label-14 text-primary wrap-anywhere max-w-[32ch] mb-1">
+							{integrationLabel}
+						</p>
+					)}
 					<p className="font-mono copy-13 text-primary break-all leading-relaxed max-w-[32ch]">
 						{address}
 					</p>

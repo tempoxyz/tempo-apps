@@ -3,6 +3,7 @@ import type { Address as AddressType } from 'ox'
 import { useAddressHighlight } from '#comps/AddressHighlight'
 import { Midcut } from '#comps/Midcut'
 import { cx } from '#lib/css'
+import { useIntegrationLabel } from '#lib/use-integration-label'
 
 export function Address(props: Address.Props) {
 	const {
@@ -10,11 +11,13 @@ export function Address(props: Address.Props) {
 		align,
 		chars = 3,
 		className,
-		label,
+		label: explicitLabel,
 		search,
 		self,
 		title,
 	} = props
+	const integrationLabel = useIntegrationLabel(address)
+	const label = explicitLabel ?? integrationLabel
 	const { isHighlighted, handlers } = useAddressHighlight(address)
 	return (
 		<>
