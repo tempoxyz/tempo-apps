@@ -4,9 +4,11 @@ import { decodeAbiParameters, parseAbiItem, slice } from 'viem'
 import type { Abi, Address, Hex } from 'viem'
 import { AbiArgument } from '#comps/AbiArgument'
 import { getAbiItem, getContractInfo } from '#lib/domain/contracts'
-import { useCopy } from '#lib/hooks'
+import { useCopy, useElapsed } from '#lib/hooks'
 import { useAutoloadAbi, useLookupSignature } from '#lib/queries'
 import CopyIcon from '~icons/lucide/copy'
+
+const abiWaitMs = 3_000
 
 export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 	const { address, data } = props
@@ -15,10 +17,23 @@ export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 	const copyRaw = useCopy()
 	const [showRaw, setShowRaw] = useState(false)
 
-	const { data: autoloadAbi, isLoading: isAbiLoading } = useAutoloadAbi({
+	const {
+		data: autoloadAbi,
+		fetchStatus,
+		isPending,
+	} = useAutoloadAbi({
 		address,
 		enabled: Boolean(data) && data !== '0x',
 	})
+	const hasWaited = useElapsed({
+		key: `${address}:${fetchStatus}`,
+		timeout: abiWaitMs,
+	})
+	// Wait for the ABI so a looked-up signature is not shown in its place. The
+	// wait is limited because the lookup can be slow or never finish.
+	const isAwaitingAbi =
+		isPending &&
+		(fetchStatus === 'paused' || (fetchStatus === 'fetching' && !hasWaited))
 
 	const { data: signature, isFetched } = useLookupSignature({
 		selector,
@@ -81,8 +96,7 @@ export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 		return { args: undefined }
 	}, [abiItem, rawArgs])
 
-	// Wait for the ABI so a looked-up signature is not shown in its place.
-	if (!isFetched || isAbiLoading || !abiItem)
+	if (!isFetched || isAwaitingAbi || !abiItem)
 		return (
 			<div className="bg-distinct rounded-body overflow-hidden">
 				<div className="relative px-[10px] py-[8px]">

@@ -15,19 +15,22 @@ import { Abis } from '#lib/abis'
 const { lookup } = vi.hoisted(() => ({
 	lookup: {
 		abi: undefined as Abi | undefined,
-		isAbiLoading: false,
+		fetchStatus: 'idle' as 'fetching' | 'idle' | 'paused',
+		hasWaited: false,
 		signature: null as string | null,
 	},
 }))
 vi.mock('#lib/queries', () => ({
 	useAutoloadAbi: () => ({
 		data: lookup.abi,
-		isLoading: lookup.isAbiLoading,
+		fetchStatus: lookup.fetchStatus,
+		isPending: lookup.abi === undefined,
 	}),
 	useLookupSignature: () => ({ data: lookup.signature, isFetched: true }),
 }))
 vi.mock('#lib/hooks', () => ({
 	useCopy: () => ({ copy: vi.fn(), notifying: false }),
+	useElapsed: () => lookup.hasWaited,
 }))
 
 const address = '0x1111111111111111111111111111111111111111'
@@ -41,7 +44,8 @@ const render = () =>
 
 beforeEach(() => {
 	lookup.abi = undefined
-	lookup.isAbiLoading = false
+	lookup.fetchStatus = 'idle'
+	lookup.hasWaited = false
 	lookup.signature = null
 })
 
@@ -112,10 +116,15 @@ describe('decoded calldata', () => {
 
 	it('uses the looked-up signature when the ABI was inferred from bytecode', () => {
 		lookup.abi = [
-			{ type: 'function', selector: '0xa9059cbb', inputs: [], outputs: [] },
+			{
+				...parseAbi(['function inferred(address a, uint256 b, uint256 c)'])[0],
+				selector: '0xa9059cbb',
+			},
 		] as unknown as Abi
 		lookup.signature = 'transfer(address,uint256)'
-		expect(render()).toContain('transfer')
+		const html = render()
+		expect(html).toContain('transfer')
+		expect(html).not.toContain('inferred')
 	})
 
 	it('shows an inferred function when no signature is found', () => {
@@ -129,7 +138,25 @@ describe('decoded calldata', () => {
 	})
 
 	it('shows raw calldata until the contract ABI has loaded', () => {
-		lookup.isAbiLoading = true
+		lookup.fetchStatus = 'fetching'
+		lookup.signature = 'transfer(address,uint256)'
+		const html = render()
+		expect(html).toContain(data)
+		expect(html).not.toContain('transfer')
+	})
+
+	it('uses the looked-up signature when the contract ABI takes too long', () => {
+		lookup.fetchStatus = 'fetching'
+		lookup.hasWaited = true
+		lookup.signature = 'transfer(address,uint256)'
+		const html = render()
+		expect(html).toContain('transfer')
+		expect(html).not.toContain(data)
+	})
+
+	it('shows raw calldata while the contract ABI lookup is paused', () => {
+		lookup.fetchStatus = 'paused'
+		lookup.hasWaited = true
 		lookup.signature = 'transfer(address,uint256)'
 		const html = render()
 		expect(html).toContain(data)
