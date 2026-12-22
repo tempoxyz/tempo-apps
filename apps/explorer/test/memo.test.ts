@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type * as Hex from 'ox/Hex'
-import { encodeAbiParameters, encodeEventTopics } from 'viem'
+import { encodeAbiParameters, encodeEventTopics, stringToHex } from 'viem'
 import { Abis } from '#lib/abis'
 import {
 	accountAddress,
@@ -35,6 +35,29 @@ describe('memo display', () => {
 			),
 		).toBe('games')
 		expect(decodeMemoForDisplay('0x67616d006573')).toBe('games')
+	})
+
+	it.each([
+		0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066,
+		0x2067, 0x2068, 0x2069,
+	])('omits memos with text-direction character %i', (code) => {
+		const memo = stringToHex(`INV ${String.fromCharCode(code)}123`, {
+			size: 32,
+		})
+		expect(decodeMemoForDisplay(memo)).toBeUndefined()
+	})
+
+	it('checks for text-direction characters after filtering null bytes', () => {
+		expect(decodeMemoForDisplay('0x494e5620e2008000ae313233')).toBeUndefined()
+	})
+
+	it.each([
+		'فاتورة 123',
+		'חשבונית 123',
+		'Zahlung für März',
+		'Thanks \u{1F44D}',
+	])('keeps the text memo %s', (text) => {
+		expect(decodeMemoForDisplay(stringToHex(text, { size: 32 }))).toBe(text)
 	})
 })
 
