@@ -16,10 +16,13 @@ import {
 import type { CallTrace } from '#lib/queries/trace'
 import {
 	draftFieldErrors,
+	DEFAULT_GAS,
 	parseExtraCalls,
 	parseForm,
 	serializeExtraCalls,
 	shareGasAcrossCalls,
+	simulationGas,
+	withBlockGasLimit,
 } from '#lib/domain/simulate-calls'
 
 const baseTrace = {
@@ -285,6 +288,76 @@ describe('batch gas sharing', () => {
 
 	it('is a no-op without a known block limit', () => {
 		expect(shareGasAcrossCalls(BLOCK, 3, undefined)).toBe(BLOCK)
+	})
+
+	it('caps a single call at one block, with or without a known limit', () => {
+		const form = {
+			from: '',
+			calls: [
+				{
+					to: '0x20c0000000000000000000000000000000000001',
+					data: '0x06fdde03',
+					value: '0',
+				},
+			],
+			block: 'latest',
+		}
+		for (const limit of [undefined, DEFAULT_GAS, BLOCK]) {
+			expect(parseForm({ ...form, gas: '1000000000' }, 42431, limit)?.gas).toBe(
+				BLOCK,
+			)
+			// The limit starts as a placeholder; it must not lower a gas that fits.
+			expect(parseForm({ ...form, gas: '200000000' }, 42431, limit)?.gas).toBe(
+				'200000000',
+			)
+		}
+	})
+
+	it('returns gas as a plain decimal', () => {
+		const padded = '21000'.padStart(5_000, '0')
+		expect(simulationGas(padded, 1)).toBe('21000')
+		expect(simulationGas(padded, 2)).toBe('21000')
+	})
+
+	it('moves a default run onto the live block limit the form uses', () => {
+		const call = {
+			to: '0x20c0000000000000000000000000000000000001',
+			data: '0x06fdde03',
+			value: '0',
+		}
+		for (const limit of ['300000000', BLOCK, '1000000000'])
+			for (const count of [1, 2, 10, 11, 32]) {
+				const form = {
+					from: '',
+					calls: Array.from({ length: count }, () => call),
+					block: 'latest',
+				}
+				const initial = parseForm({ ...form, gas: DEFAULT_GAS }, 42431)
+				if (!initial) throw new Error('Expected a valid form')
+				const live = withBlockGasLimit(initial, limit)
+				expect(live).toEqual(parseForm({ ...form, gas: limit }, 42431, limit))
+				expect(BigInt(live.gas) * BigInt(count) <= BigInt(limit)).toBe(true)
+			}
+	})
+
+	it('leaves a run with explicit gas alone when the limit arrives', () => {
+		const input = parseForm(
+			{
+				from: '',
+				calls: [
+					{
+						to: '0x20c0000000000000000000000000000000000001',
+						data: '0x06fdde03',
+						value: '0',
+					},
+				],
+				gas: '200000000',
+				block: 'latest',
+			},
+			42431,
+		)
+		if (!input) throw new Error('Expected a valid form')
+		expect(withBlockGasLimit(input, BLOCK)).toBe(input)
 	})
 
 	it('applies through parseForm so the input never exceeds one block', () => {

@@ -33,6 +33,9 @@ export type FormState = {
 
 export const DEFAULT_GAS = '50000000'
 
+/** Tempo's block gas limit. One simulation never asks for more than one block. */
+export const MAX_SIMULATION_GAS = 500_000_000n
+
 /**
  * Calldata longer than this is dropped from the URL rather than truncated —
  * a link that reproduces a *different* call is worse than no link.
@@ -121,10 +124,50 @@ export function parseForm(
 		to: first.to,
 		data: first.data,
 		value: first.value,
-		gas: shareGasAcrossCalls(form.gas, calls.length, blockGasLimit),
+		gas: gasWithinBlock(form.gas, calls.length, blockGasLimit),
 		block: form.block as 'latest' | OxHex.Hex,
 		...(calls.length > 1 ? { calls } : {}),
 	}
+}
+
+/**
+ * Per-call gas a simulation of `count` calls runs with.
+ *
+ * The form and `/api/simulate` both use this, so the gas shown next to a
+ * result is the gas the node was given.
+ */
+export function simulationGas(gas: string, count: number): string {
+	if (!/^\d+$/.test(gas)) return gas
+	const requested = BigInt(gas)
+	const capped = requested > MAX_SIMULATION_GAS ? MAX_SIMULATION_GAS : requested
+	return shareGasAcrossCalls(
+		capped.toString(),
+		count,
+		MAX_SIMULATION_GAS.toString(),
+	)
+}
+
+/** Per-call gas that also fits the chain's live block limit, once it is known. */
+function gasWithinBlock(
+	gas: string,
+	count: number,
+	blockGasLimit: string | undefined,
+): string {
+	return shareGasAcrossCalls(simulationGas(gas, count), count, blockGasLimit)
+}
+
+/**
+ * Moves a run that started with the placeholder default onto the live block
+ * limit, exactly as `parseForm` would for a form holding that limit. A run with
+ * any other gas is returned as is.
+ */
+export function withBlockGasLimit(
+	input: SimulationInput,
+	blockGasLimit: string,
+): SimulationInput {
+	const count = input.calls?.length ?? 1
+	if (input.gas !== simulationGas(DEFAULT_GAS, count)) return input
+	return { ...input, gas: gasWithinBlock(blockGasLimit, count, blockGasLimit) }
 }
 
 /**

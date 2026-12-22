@@ -5,9 +5,9 @@ import {
 	fetchTracePanel,
 	MAX_BATCH_CALLS,
 	MAX_SIMULATION_CALLDATA_BYTES,
-	MAX_SIMULATION_GAS,
 	SimulationRequestSchema,
 } from '#routes/api/simulate'
+import { MAX_SIMULATION_GAS } from '#lib/domain/simulate-calls'
 
 const validRequest = {
 	chainId: 42431,

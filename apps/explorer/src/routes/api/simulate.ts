@@ -4,7 +4,7 @@ import type { Hex } from 'ox'
 import * as OxHex from 'ox/Hex'
 import { numberToHex } from 'viem'
 import * as z from 'zod/mini'
-import { shareGasAcrossCalls } from '#lib/domain/simulate-calls'
+import { simulationGas } from '#lib/domain/simulate-calls'
 import { getExplorerRpcBackend } from '#lib/server/network'
 import { checkRateLimit } from '#lib/server/rate-limit'
 import { hex, zAddress, zHash } from '#lib/zod'
@@ -44,9 +44,6 @@ const BatchCallSchema = z.object({
 })
 
 export const MAX_BATCH_CALLS = 32
-
-/** Tempo's block gas limit. One simulation never asks for more than one block. */
-export const MAX_SIMULATION_GAS = 500_000_000n
 
 export const SimulationRequestSchema = z.object({
 	chainId: z.union([z.literal(4217), z.literal(42431), z.literal(31318)]),
@@ -165,17 +162,7 @@ function rpcBlock(block: SimulationRequest['block']): unknown {
 
 /** Per-call gas that keeps the whole request, single call or batch, inside one block. */
 function rpcGas(input: SimulationRequest): Hex.Hex {
-	const requested = BigInt(input.gas)
-	const gas = requested > MAX_SIMULATION_GAS ? MAX_SIMULATION_GAS : requested
-	return numberToHex(
-		BigInt(
-			shareGasAcrossCalls(
-				gas.toString(),
-				input.calls?.length ?? 1,
-				MAX_SIMULATION_GAS.toString(),
-			),
-		),
-	)
+	return numberToHex(BigInt(simulationGas(input.gas, input.calls?.length ?? 1)))
 }
 
 function rpcCall(input: SimulationRequest) {
