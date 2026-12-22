@@ -15,7 +15,7 @@ export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 	const copyRaw = useCopy()
 	const [showRaw, setShowRaw] = useState(false)
 
-	const { data: autoloadAbi } = useAutoloadAbi({
+	const { data: autoloadAbi, isLoading: isAbiLoading } = useAutoloadAbi({
 		address,
 		enabled: Boolean(data) && data !== '0x',
 	})
@@ -56,9 +56,15 @@ export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 				selector,
 			}) as AbiFunction)
 
-		return [autoloadAbiItem, contractAbiItem, signatureAbiItem]
-			.filter((item): item is AbiFunction => Boolean(item))
-			.sort((a, b) => (b.inputs?.length ?? 0) - (a.inputs?.length ?? 0))[0]
+		// Items inferred from bytecode carry the selector they were found by. Their
+		// names and inputs are guesses, unlike those of a verified ABI.
+		const isInferred = autoloadAbiItem && 'selector' in autoloadAbiItem
+		const verifiedAbiItem = isInferred ? undefined : autoloadAbiItem
+
+		// Selectors are not unique, so a looked-up signature is only a fallback.
+		return (
+			contractAbiItem || verifiedAbiItem || signatureAbiItem || autoloadAbiItem
+		)
 	}, [address, autoloadAbi, signatureAbi, selector])
 
 	const rawArgs = abiItem && data.length > 10 ? slice(data, 4) : undefined
@@ -75,7 +81,8 @@ export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 		return { args: undefined }
 	}, [abiItem, rawArgs])
 
-	if (!isFetched || !abiItem)
+	// Wait for the ABI so a looked-up signature is not shown in its place.
+	if (!isFetched || isAbiLoading || !abiItem)
 		return (
 			<div className="bg-distinct rounded-body overflow-hidden">
 				<div className="relative px-[10px] py-[8px]">

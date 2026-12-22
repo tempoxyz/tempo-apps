@@ -1,16 +1,29 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { encodeFunctionData, parseAbi, zeroHash } from 'viem'
+import {
+	encodeFunctionData,
+	parseAbi,
+	toFunctionSelector,
+	zeroHash,
+} from 'viem'
+import type { Abi } from 'viem'
 import { Addresses } from 'viem/tempo'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TxDecodedCalldata } from '#comps/TxDecodedCalldata'
 import { Abis } from '#lib/abis'
 
 const { lookup } = vi.hoisted(() => ({
-	lookup: { signature: null as string | null },
+	lookup: {
+		abi: undefined as Abi | undefined,
+		isAbiLoading: false,
+		signature: null as string | null,
+	},
 }))
 vi.mock('#lib/queries', () => ({
-	useAutoloadAbi: () => ({ data: undefined }),
+	useAutoloadAbi: () => ({
+		data: lookup.abi,
+		isLoading: lookup.isAbiLoading,
+	}),
 	useLookupSignature: () => ({ data: lookup.signature, isFetched: true }),
 }))
 vi.mock('#lib/hooks', () => ({
@@ -27,6 +40,8 @@ const render = () =>
 	renderToStaticMarkup(createElement(TxDecodedCalldata, { address, data }))
 
 beforeEach(() => {
+	lookup.abi = undefined
+	lookup.isAbiLoading = false
 	lookup.signature = null
 })
 
@@ -67,5 +82,57 @@ describe('decoded calldata', () => {
 		lookup.signature = 'transfer(address,uint256'
 		expect(render).not.toThrow()
 		expect(render()).toContain(data)
+	})
+
+	it('prefers the verified ABI over a looked-up signature with more inputs', () => {
+		// Shares the 0xa9059cbb selector with transfer(address,uint256).
+		lookup.abi = parseAbi(['function many_msg_babbage(bytes1 value)'])
+		lookup.signature = 'transfer(address,uint256)'
+		const html = render()
+		expect(html).toContain('many_msg_babbage')
+		expect(html).not.toContain('transfer')
+	})
+
+	it('prefers a built-in function without inputs over a looked-up signature', () => {
+		const signature = 'collide52005748(address,uint256)'
+		expect(toFunctionSelector(signature)).toBe(toFunctionSelector('pause()'))
+		lookup.signature = signature
+		const html = renderToStaticMarkup(
+			createElement(TxDecodedCalldata, {
+				address: Addresses.pathUsd,
+				data: encodeFunctionData({
+					abi: parseAbi([`function ${signature}`]),
+					args: [address, 1n],
+				}),
+			}),
+		)
+		expect(html).toContain('pause')
+		expect(html).not.toContain('collide52005748')
+	})
+
+	it('uses the looked-up signature when the ABI was inferred from bytecode', () => {
+		lookup.abi = [
+			{ type: 'function', selector: '0xa9059cbb', inputs: [], outputs: [] },
+		] as unknown as Abi
+		lookup.signature = 'transfer(address,uint256)'
+		expect(render()).toContain('transfer')
+	})
+
+	it('shows an inferred function when no signature is found', () => {
+		lookup.abi = [
+			{
+				...parseAbi(['function transfer(address to, uint256 amount)'])[0],
+				selector: '0xa9059cbb',
+			},
+		] as unknown as Abi
+		expect(render()).toContain('transfer')
+	})
+
+	it('shows raw calldata until the contract ABI has loaded', () => {
+		lookup.isAbiLoading = true
+		lookup.signature = 'transfer(address,uint256)'
+		const html = render()
+		expect(html).toContain(data)
+		expect(html).not.toContain('transfer')
 	})
 })
