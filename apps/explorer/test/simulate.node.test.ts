@@ -16,6 +16,7 @@ import {
 import type { CallTrace } from '#lib/queries/trace'
 import {
 	draftFieldErrors,
+	DEFAULT_GAS,
 	parseExtraCalls,
 	parseForm,
 	serializeExtraCalls,
@@ -285,6 +286,29 @@ describe('batch gas sharing', () => {
 
 	it('is a no-op without a known block limit', () => {
 		expect(shareGasAcrossCalls(BLOCK, 3, undefined)).toBe(BLOCK)
+	})
+
+	it('caps a single call at one block, with or without a known limit', () => {
+		const form = {
+			from: '',
+			calls: [
+				{
+					to: '0x20c0000000000000000000000000000000000001',
+					data: '0x06fdde03',
+					value: '0',
+				},
+			],
+			block: 'latest',
+		}
+		for (const limit of [undefined, DEFAULT_GAS, BLOCK]) {
+			expect(parseForm({ ...form, gas: '1000000000' }, 42431, limit)?.gas).toBe(
+				BLOCK,
+			)
+			// The limit starts as a placeholder; it must not lower a gas that fits.
+			expect(parseForm({ ...form, gas: '200000000' }, 42431, limit)?.gas).toBe(
+				'200000000',
+			)
+		}
 	})
 
 	it('applies through parseForm so the input never exceeds one block', () => {

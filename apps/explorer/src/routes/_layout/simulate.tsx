@@ -53,6 +53,7 @@ import {
 	parseForm,
 	serializeExtraCalls,
 	shareGasAcrossCalls,
+	simulationGas,
 } from '#lib/domain/simulate-calls'
 import {
 	countTransferBalanceChanges,
@@ -348,7 +349,7 @@ function SimulatePage(): React.JSX.Element {
 				to: OxAddress.from(getFeeTokenForChain(chainId) ?? EXAMPLE_TOKEN),
 				data: kind === 'failing' ? FAILING_EXAMPLE_CALLDATA : EXAMPLE_CALLDATA,
 				value: '0',
-				gas: form.gas,
+				gas: simulationGas(form.gas, 1),
 				block: 'latest',
 			}
 			setForm({
