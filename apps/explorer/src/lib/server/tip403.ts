@@ -330,7 +330,7 @@ export const fetchTip403Policy = createServerFn({ method: 'POST' })
 			})
 		}
 
-		const normalizedQuery = data.query.trim().toLowerCase()
+		const normalizedQuery = data.query.toLowerCase()
 		const allMembers = [...members.values()].filter((member) =>
 			!normalizedQuery ? true : member.toLowerCase().includes(normalizedQuery),
 		)
