@@ -18,6 +18,7 @@ import {
 	nativeContractRevisionSourcesTable,
 } from '#database/schema.ts'
 import type { AppEnv } from '#index.tsx'
+import { getCreationMatchStatus } from '#lib/creation-match-status.ts'
 import { getLogger } from '#lib/logger.ts'
 import { createRpcTransport } from '#lib/rpc.ts'
 import { staticChains } from '#wagmi.config.ts'
@@ -282,16 +283,12 @@ function buildVerifiedMinimalResponse(row: {
 			? 'exact_match'
 			: 'match'
 		: 'match'
-	const creationMatchStatus = row.creationMatch
-		? row.creationMetadataMatch
-			? 'exact_match'
-			: 'match'
-		: 'match'
+	const creationMatchStatus = getCreationMatchStatus(row)
 	const matchStatus =
 		runtimeMatchStatus === 'exact_match' ||
 		creationMatchStatus === 'exact_match'
 			? 'exact_match'
-			: runtimeMatchStatus || creationMatchStatus
+			: runtimeMatchStatus
 
 	return {
 		matchId: String(row.matchId),
@@ -827,9 +824,13 @@ lookupRoute
 			// If no fields requested, return minimal response
 			if (!fields && !omit) return context.json(minimalResponse)
 
+			// Creation code is compiler output until it is matched against the deployment, so its
+			// bytecode and artifacts are only returned for a creation match.
+			const creationMatchStatus = getCreationMatchStatus(row)
+
 			// Fetch bytecode from code table
 			const [creationCode, runtimeCode] = await Promise.all([
-				row.creationCodeHash
+				creationMatchStatus && row.creationCodeHash
 					? db
 							.select({ code: codeTable.code })
 							.from(codeTable)
@@ -930,7 +931,7 @@ lookupRoute
 			}
 
 			const creationCodeArtifacts = JSON.parse(
-				row.creationCodeArtifacts ?? '{}',
+				(creationMatchStatus && row.creationCodeArtifacts) || '{}',
 			) as {
 				sourceMap?: string
 				linkReferences?: unknown
@@ -984,7 +985,7 @@ lookupRoute
 							storageLayout: artifacts.storageLayout,
 							evm: {
 								bytecode: {
-									object: creationBytecodeData,
+									object: creationBytecodeData ?? undefined,
 									sourceMap: creationCodeArtifacts.sourceMap,
 									linkReferences: creationCodeArtifacts.linkReferences,
 								},
@@ -1015,9 +1016,7 @@ lookupRoute
 				runtimeMetadataMatch: row.runtimeMetadataMatch
 					? 'exact_match'
 					: 'match',
-				creationMetadataMatch: row.creationMetadataMatch
-					? 'exact_match'
-					: 'match',
+				creationMetadataMatch: creationMatchStatus,
 				abi: artifacts.abi ?? null,
 				userdoc: artifacts.userdoc ?? null,
 				devdoc: artifacts.devdoc ?? null,

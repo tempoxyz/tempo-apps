@@ -227,7 +227,7 @@ describe('full verification flow', () => {
 		const contractSchema = z.object({
 			match: z.string(),
 			runtimeMatch: z.string(),
-			creationMatch: z.string(),
+			creationMatch: z.null(),
 			sources: z.record(z.string(), z.object({ content: z.string() })),
 			signatures: z.object({
 				function: z.array(
