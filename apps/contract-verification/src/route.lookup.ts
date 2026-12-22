@@ -7,17 +7,16 @@ import { Addresses } from 'viem/tempo'
 import {
 	codeTable,
 	sourcesTable,
-	signaturesTable,
 	nativeContractsTable,
 	verifiedContractsTable,
 	compiledContractsTable,
 	contractDeploymentsTable,
 	nativeContractRevisionsTable,
 	compiledContractsSourcesTable,
-	compiledContractsSignaturesTable,
 	nativeContractRevisionSourcesTable,
 } from '#database/schema.ts'
 import type { AppEnv } from '#index.tsx'
+import { formatAbiSignature } from '#lib/abi-signatures.ts'
 import { getLogger } from '#lib/logger.ts'
 import { createRpcTransport } from '#lib/rpc.ts'
 import { staticChains } from '#wagmi.config.ts'
@@ -77,23 +76,6 @@ function parseMatchCursor(matchId?: string): MatchCursor | null {
 	return { kind: 'verified', value }
 }
 
-function formatAbiParameterType(parameter: unknown): string | null {
-	if (!isRecord(parameter) || typeof parameter.type !== 'string') return null
-
-	if (parameter.type === 'tuple' || parameter.type.startsWith('tuple[')) {
-		const components = Array.isArray(parameter.components)
-			? parameter.components
-			: []
-		const componentTypes = components
-			.map((component) => formatAbiParameterType(component))
-			.filter((type): type is string => type !== null)
-		const suffix = parameter.type.slice('tuple'.length)
-		return `(${componentTypes.join(',')})${suffix}`
-	}
-
-	return parameter.type
-}
-
 function buildSignaturesPayload(abi: unknown): SignaturesPayload {
 	const signatures: SignaturesPayload = {
 		function: [],
@@ -103,6 +85,7 @@ function buildSignaturesPayload(abi: unknown): SignaturesPayload {
 
 	if (!Array.isArray(abi)) return signatures
 
+	const seen = new Set<string>()
 	for (const item of abi) {
 		if (!isRecord(item) || typeof item.name !== 'string') continue
 		if (
@@ -113,12 +96,11 @@ function buildSignaturesPayload(abi: unknown): SignaturesPayload {
 			continue
 		}
 
-		const inputs = Array.isArray(item.inputs) ? item.inputs : []
-		const inputTypes = inputs
-			.map((input) => formatAbiParameterType(input))
-			.filter((type): type is string => type !== null)
-			.join(',')
-		const signature = `${item.name}(${inputTypes})`
+		const signature = formatAbiSignature(item.name, item.inputs)
+		const key = `${item.type}:${signature}`
+		if (seen.has(key)) continue
+		seen.add(key)
+
 		const signatureHash32 = keccak256(Hex.fromString(signature))
 		const signatureHash4 = Hex.fromBytes(
 			Hex.toBytes(signatureHash32).slice(0, 4),
@@ -861,25 +843,6 @@ lookupRoute
 					eq(compiledContractsSourcesTable.compilationId, row.compilationId),
 				)
 
-			// Fetch signatures
-			const signaturesResult = await db
-				.select({
-					signature: signaturesTable.signature,
-					signatureType: compiledContractsSignaturesTable.signatureType,
-					signatureHash32: signaturesTable.signatureHash32,
-				})
-				.from(compiledContractsSignaturesTable)
-				.innerJoin(
-					signaturesTable,
-					eq(
-						compiledContractsSignaturesTable.signatureHash32,
-						signaturesTable.signatureHash32,
-					),
-				)
-				.where(
-					eq(compiledContractsSignaturesTable.compilationId, row.compilationId),
-				)
-
 			const { sources, sourceIds } = buildSourcesPayload(
 				sourcesResult.map((source) => ({
 					path: source.path,
@@ -887,38 +850,6 @@ lookupRoute
 					sourceHash: source.sourceHash as ArrayBuffer,
 				})),
 			)
-
-			// Build signatures object (Sourcify format: grouped by type)
-			const signatures: {
-				function: Array<{
-					signature: string
-					signatureHash32: string
-					signatureHash4: string
-				}>
-				event: Array<{
-					signature: string
-					signatureHash32: string
-					signatureHash4: string
-				}>
-				error: Array<{
-					signature: string
-					signatureHash32: string
-					signatureHash4: string
-				}>
-			} = { function: [], event: [], error: [] }
-
-			for (const sig of signaturesResult) {
-				const hash32Bytes = new Uint8Array(sig.signatureHash32 as ArrayBuffer)
-				const signatureHash32 = Hex.fromBytes(hash32Bytes)
-				const signatureHash4 = Hex.fromBytes(hash32Bytes.slice(0, 4))
-				const type = sig.signatureType
-
-				signatures[type].push({
-					signature: sig.signature,
-					signatureHash32,
-					signatureHash4,
-				})
-			}
 
 			// Build full response for field filtering
 			const artifacts = JSON.parse(row.compilationArtifacts ?? '{}') as {
@@ -928,6 +859,10 @@ lookupRoute
 				storageLayout?: unknown
 				metadata?: unknown
 			}
+
+			// Derive from the ABI because stored signature rows can predate tuple
+			// expansion.
+			const signatures = buildSignaturesPayload(artifacts.abi)
 
 			const creationCodeArtifacts = JSON.parse(
 				row.creationCodeArtifacts ?? '{}',
@@ -1237,9 +1172,4 @@ lookupAllChainContractsRoute.get('/:chainId', async (context) => {
 	}
 })
 
-export {
-	buildSignaturesPayload,
-	formatAbiParameterType,
-	lookupAllChainContractsRoute,
-	lookupRoute,
-}
+export { buildSignaturesPayload, lookupAllChainContractsRoute, lookupRoute }

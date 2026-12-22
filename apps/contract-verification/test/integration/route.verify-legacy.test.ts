@@ -101,6 +101,20 @@ describe('POST /verify/vyper', () => {
 										name: 'set_value',
 										inputs: [{ type: 'uint256', name: '_value' }],
 									},
+									{
+										type: 'function',
+										name: 'submit',
+										inputs: [
+											{
+												type: 'tuple',
+												name: '_order',
+												components: [
+													{ type: 'address', name: 'maker' },
+													{ type: 'uint256', name: 'amount' },
+												],
+											},
+										],
+									},
 								],
 								evm: {
 									bytecode: {
@@ -169,6 +183,12 @@ describe('POST /verify/vyper', () => {
 		expect(deployments[0]?.blockNumber).toBe(123)
 		expect(deployments[0]?.transactionIndex).toBe(7)
 		expect(bytesToHex(deployments[0]?.deployer ?? null)).toBe(deployer)
+
+		const signatures = await db.select().from(DB.signaturesTable)
+		expect(signatures.map((row) => row.signature).toSorted()).toEqual([
+			'set_value(uint256)',
+			'submit((address,uint256))',
+		])
 	})
 
 	it.each([

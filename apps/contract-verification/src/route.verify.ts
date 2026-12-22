@@ -7,6 +7,7 @@ import type { BatchItem } from 'drizzle-orm/batch'
 import { getRandom } from '@cloudflare/containers'
 import { createPublicClient, type http, keccak256 } from 'viem'
 
+import { formatAbiSignature } from '#lib/abi-signatures.ts'
 import {
 	getDb,
 	formatError,
@@ -1604,8 +1605,7 @@ async function runVerificationJob(
 			else if (item.type === 'error') signatureType = 'error'
 
 			if (signatureType && item.name) {
-				const inputTypes = (item.inputs ?? []).map((i) => i.type).join(',')
-				const signature = `${item.name}(${inputTypes})`
+				const signature = formatAbiSignature(item.name, item.inputs)
 				const signatureHash32 = Hex.toBytes(
 					keccak256(Hex.fromString(signature)),
 				)

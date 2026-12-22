@@ -637,9 +637,9 @@ describe('GET /v2/contract/:chainId/:address – verified contract responses', (
 	})
 
 	// -----------------------------------------------------------------------
-	// Signatures from DB-backed verified contracts
+	// Signatures of verified contracts
 	// -----------------------------------------------------------------------
-	it('returns DB-backed signatures grouped by type for a complex ABI', async () => {
+	it('returns signatures grouped by type for a complex ABI', async () => {
 		await insertVerifiedContractFixture({ withSignatures: true })
 
 		const res = await app.request(
@@ -705,8 +705,25 @@ describe('GET /v2/contract/:chainId/:address – verified contract responses', (
 		}
 	})
 
-	it('returns empty signature groups when no signatures are stored in DB', async () => {
-		await insertVerifiedContractFixture({ withSignatures: false })
+	it('derives signatures from the ABI instead of stored signature rows', async () => {
+		const { compilationId } = await insertVerifiedContractFixture({
+			withSignatures: false,
+		})
+
+		const db = drizzle(env.CONTRACTS_DB)
+		const storedSignature = 'createOrder(tuple)'
+		const signatureHash32 = Hex.toBytes(
+			Hash.keccak256(Hex.fromString(storedSignature)),
+		)
+		await db
+			.insert(DB.signaturesTable)
+			.values({ signatureHash32, signature: storedSignature })
+		await db.insert(DB.compiledContractsSignaturesTable).values({
+			id: crypto.randomUUID(),
+			compilationId,
+			signatureHash32,
+			signatureType: 'function',
+		})
 
 		const res = await app.request(
 			`/v2/contract/${chainId}/${address}?fields=signatures`,
@@ -716,11 +733,24 @@ describe('GET /v2/contract/:chainId/:address – verified contract responses', (
 		expect(res.status).toBe(200)
 
 		const body = (await res.json()) as {
-			signatures: { function: unknown[]; event: unknown[]; error: unknown[] }
+			signatures: {
+				function: Array<{ signature: string; signatureHash32: string }>
+				event: unknown[]
+				error: unknown[]
+			}
 		}
-		expect(body.signatures.function).toEqual([])
-		expect(body.signatures.event).toEqual([])
-		expect(body.signatures.error).toEqual([])
+		const canonical = 'createOrder((address,uint256,(uint64,uint256)))'
+		expect(body.signatures.function.map((s) => s.signature)).toEqual([
+			'transfer(address,uint256)',
+			'balanceOf(address)',
+			canonical,
+			'batchTransfer((address,uint256)[])',
+		])
+		expect(body.signatures.function[2]?.signatureHash32).toBe(
+			Hash.keccak256(Hex.fromString(canonical)),
+		)
+		expect(body.signatures.event).toHaveLength(2)
+		expect(body.signatures.error).toHaveLength(2)
 	})
 
 	// -----------------------------------------------------------------------

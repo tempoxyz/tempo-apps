@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { Hash, Hex } from 'ox'
 
-import {
-	buildSignaturesPayload,
-	formatAbiParameterType,
-} from '#route.lookup.ts'
+import { formatAbiParameterType } from '#lib/abi-signatures.ts'
+import { buildSignaturesPayload } from '#route.lookup.ts'
 
 describe('formatAbiParameterType', () => {
 	it('returns primitive types unchanged', () => {
@@ -301,6 +299,17 @@ describe('buildSignaturesPayload', () => {
 		expect(result.error[0]?.signatureHash32).toBe(
 			hash32('BadOrder((address,uint256,bytes))'),
 		)
+	})
+
+	it('lists a signature repeated in the ABI once per type', () => {
+		const inputs = [{ type: 'address' }]
+		const result = buildSignaturesPayload([
+			{ type: 'event', name: 'Paused', inputs },
+			{ type: 'event', name: 'Paused', inputs },
+			{ type: 'error', name: 'Paused', inputs },
+		])
+		expect(result.event).toHaveLength(1)
+		expect(result.error).toHaveLength(1)
 	})
 
 	it('handles function with no inputs', () => {

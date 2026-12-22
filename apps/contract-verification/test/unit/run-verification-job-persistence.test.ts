@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import { env } from 'cloudflare:test'
-import { Hex } from 'ox'
+import { Hash, Hex } from 'ox'
 import { describe, expect, it } from 'vitest'
 
 import * as DB from '#database/schema.ts'
@@ -294,6 +294,72 @@ describe('runVerificationJob – resolved contract path', () => {
 // 2. Signature persistence for mixed ABI items (function/event/error)
 // ---------------------------------------------------------------------------
 describe('runVerificationJob – compiled_contracts_signatures persistence', () => {
+	it('persists canonical signatures for tuple parameters', async () => {
+		const jobId = globalThis.crypto.randomUUID()
+		await insertJobRow(jobId)
+
+		const originalEntry =
+			counterFixture.solcOutput.contracts['Counter.sol']?.Counter
+		if (!originalEntry) throw new Error('fixture contract entry missing')
+
+		const pair = [{ type: 'address' }, { type: 'uint256' }]
+		const abi = [
+			{
+				type: 'function',
+				name: 'submit',
+				inputs: [{ type: 'tuple', components: pair }, { type: 'bool' }],
+			},
+			{
+				type: 'event',
+				name: 'Orders',
+				inputs: [{ type: 'tuple[]', components: pair }],
+			},
+			{
+				type: 'error',
+				name: 'InvalidOrders',
+				inputs: [
+					{
+						type: 'tuple[2][]',
+						components: [
+							{ type: 'bytes32' },
+							{ type: 'tuple', components: pair },
+						],
+					},
+				],
+			},
+		]
+
+		await runVerificationJob(
+			env,
+			{ ...JOB_DEFAULTS, jobId },
+			{
+				...makeClientStub(),
+				...makeContainerStub({
+					...counterFixture.solcOutput,
+					contracts: { 'Counter.sol': { Counter: { ...originalEntry, abi } } },
+				}),
+			},
+		)
+		expect((await getJobRow(jobId))?.errorCode).toBeNull()
+
+		const rows = await drizzle(env.CONTRACTS_DB)
+			.select({
+				signature: DB.signaturesTable.signature,
+				hash: DB.signaturesTable.signatureHash32,
+			})
+			.from(DB.signaturesTable)
+		expect(rows.map((row) => row.signature).toSorted()).toEqual([
+			'InvalidOrders((bytes32,(address,uint256))[2][])',
+			'Orders((address,uint256)[])',
+			'submit((address,uint256),bool)',
+		])
+		for (const row of rows) {
+			expect(Hex.fromBytes(new Uint8Array(row.hash as ArrayBuffer))).toBe(
+				Hash.keccak256(Hex.fromString(row.signature)),
+			)
+		}
+	})
+
 	it('persists function, event, and error signatures from ABI', async () => {
 		const jobId = globalThis.crypto.randomUUID()
 		await insertJobRow(jobId)
