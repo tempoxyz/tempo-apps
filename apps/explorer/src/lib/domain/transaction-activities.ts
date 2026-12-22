@@ -8,7 +8,11 @@ import {
 	type KnownEvent,
 	type KnownEventPart,
 } from './known-events'
-import { decodeMemoForDisplay, isMppAttributionMemo } from './memo'
+import {
+	decodeMemoForDisplay,
+	hasControlCharacter,
+	isMppAttributionMemo,
+} from './memo'
 import {
 	composeCallAndLogEvents,
 	isZoneBatchEvent,
@@ -505,10 +509,7 @@ function memoPart(
 	if (typeof value !== 'string') return null
 	// Text decoded without validation carries replacement or control characters for binary bytes.
 	const text = value.replace(/\s+/g, ' ').trim()
-	const garbled = Array.from(text).some((character) => {
-		const code = character.charCodeAt(0)
-		return code === 0xfffd || code <= 0x1f || (code >= 0x7f && code <= 0x9f)
-	})
+	const garbled = text.includes('\uFFFD') || hasControlCharacter(text)
 	return text && !garbled ? { type: 'text', value: text } : null
 }
 
