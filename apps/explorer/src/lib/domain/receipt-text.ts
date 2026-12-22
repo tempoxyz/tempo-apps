@@ -23,10 +23,8 @@ import {
 const width = 76
 const indent = '  '
 
-// C0 and C1 control characters, line separators and text-direction formatting.
-const nonPrintable =
-	// biome-ignore lint/suspicious/noControlCharactersInRegex: strips them
-	/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g
+// Control, format and unassigned characters, plus line and paragraph separators.
+const nonPrintable = /[\p{C}\p{Zl}\p{Zp}]/gu
 
 type ReceiptTextData = {
 	block: { timestamp: bigint }

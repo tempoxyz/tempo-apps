@@ -181,7 +181,8 @@ describe('renderReceiptText', () => {
 	})
 
 	test('keeps event text printable and on one line', () => {
-		const symbol = 'A\u001b[2J\r\nB\u009b1mC\u0007\u2028\u202eD₮é'
+		const symbol =
+			'A\u001b[2J\r\nB\u009b1mC\u0007\u2028\u202eD\u200b\u00ad\u2060\ufeff\u{e0041}₮é'
 		const amount = { token: dlusd, value: 1_000_000n, decimals: 6, symbol }
 		const render = (symbol: string) =>
 			renderReceiptText(
