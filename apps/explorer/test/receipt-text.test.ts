@@ -179,4 +179,53 @@ describe('renderReceiptText', () => {
 		expect(text).not.toContain('NONCE INCREMENTED')
 		expect(text).not.toContain('TOTAL')
 	})
+
+	test('keeps event text printable and on one line', () => {
+		const symbol = 'A\u001b[2J\r\nB\u009b1mC\u0007\u2028\u202eD₮é'
+		const amount = { token: dlusd, value: 1_000_000n, decimals: 6, symbol }
+		const render = (symbol: string) =>
+			renderReceiptText(
+				{
+					block: { timestamp: 1_790_884_010n },
+					receipt: {
+						blockNumber: 1n,
+						from: sender,
+						status: 'success',
+						transactionHash: hash,
+					},
+				},
+				{
+					events: [
+						{
+							type: 'create token',
+							parts: [
+								{ type: 'action', value: 'Create Token' },
+								{ type: 'token', value: { address: dlusd, symbol } },
+								{ type: 'amount', value: { ...amount, symbol } },
+							],
+							note: [['Name', { type: 'text', value: symbol }]],
+						},
+						{
+							type: 'send',
+							parts: [{ type: 'action', value: 'Send' }],
+							note: symbol,
+						},
+					],
+					fee: 0,
+					feeBreakdown: [
+						{ amount: 1n, currency: 'USD', decimals: 6, symbol, display: '1' },
+					],
+					feeDisplay: '0',
+				},
+				{ summary: `Create token ${symbol}.` },
+			)
+
+		const text = render(symbol)
+		expect(text).toBe(render('A[2JB1mCD₮é'))
+		expect(text).toContain('SUMMARY: CREATE TOKEN A[2JB1MCD₮É.')
+		expect(text).not.toMatch(/[^\P{C}\n]/u)
+		expect(
+			text.split('\n').find((line) => line.startsWith('FEE ')),
+		).toHaveLength(76)
+	})
 })

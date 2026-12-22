@@ -23,6 +23,11 @@ import {
 const width = 76
 const indent = '  '
 
+// C0 and C1 control characters, line separators and text-direction formatting.
+const nonPrintable =
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: strips them
+	/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g
+
 type ReceiptTextData = {
 	block: { timestamp: bigint }
 	receipt: Pick<
@@ -104,7 +109,7 @@ export function renderReceiptText(
 
 	if (totalDisplay !== undefined) lines.push(leftRight('TOTAL', totalDisplay))
 
-	return lines.join('\n')
+	return lines.map(toPrintable).join('\n')
 }
 
 function getEventAction(event: KnownEvent): string {
@@ -167,12 +172,19 @@ function formatAmount(
 	return suffix ? `${value} ${suffix}` : value
 }
 
+/** Event text comes from contracts, so each entry must stay on one plain line. */
+function toPrintable(text: string): string {
+	return text.replace(nonPrintable, '')
+}
+
 function center(text: string): string {
 	const padding = Math.max(0, Math.floor((width - text.length) / 2))
 	return ' '.repeat(padding) + text
 }
 
 function leftRight(left: string, right: string): string {
-	const spacing = Math.max(1, width - left.length - right.length)
-	return left + ' '.repeat(spacing) + right
+	const start = toPrintable(left)
+	const end = toPrintable(right)
+	const spacing = Math.max(1, width - start.length - end.length)
+	return start + ' '.repeat(spacing) + end
 }

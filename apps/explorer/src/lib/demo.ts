@@ -5,6 +5,7 @@ import type {
 	TransactionReceipt,
 } from 'viem'
 import { zeroAddress } from 'viem'
+import { Addresses } from 'viem/tempo'
 
 export const transactionHash = `0x${'1'.repeat(64)}` as const
 export const blockHash = zeroAddress
@@ -21,7 +22,7 @@ export const userTokenAddress = `0x${'d'.repeat(40)}` as const
 export const validatorTokenAddress = `0x${'e'.repeat(40)}` as const
 export const accountAddress = `0x${'f'.repeat(40)}` as const
 export const feeAmmAddress = `0x${'1'.repeat(40)}` as const
-export const factoryAddress = `0x${'2'.repeat(40)}` as const
+export const factoryAddress = Addresses.tip20Factory
 export const exchangeAddress = `0x${'3'.repeat(40)}` as const
 export const makerAddress = `0x${'4'.repeat(40)}` as const
 export const baseTokenAddress = `0x${'5'.repeat(40)}` as const
