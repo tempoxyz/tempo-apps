@@ -52,8 +52,8 @@ import {
 	parseExtraCalls,
 	parseForm,
 	serializeExtraCalls,
-	shareGasAcrossCalls,
 	simulationGas,
+	withBlockGasLimit,
 } from '#lib/domain/simulate-calls'
 import {
 	countTransferBalanceChanges,
@@ -271,14 +271,7 @@ function SimulatePage(): React.JSX.Element {
 					current.gas === DEFAULT_GAS ? { ...current, gas } : current,
 				)
 				setRunInput((current) =>
-					current && current.gas === DEFAULT_GAS
-						? {
-								...current,
-								// A batch shares the block between its calls; handing each
-								// call the whole block limit makes the node reject the bundle.
-								gas: shareGasAcrossCalls(gas, current.calls?.length ?? 1, gas),
-							}
-						: current,
+					current ? withBlockGasLimit(current, gas) : current,
 				)
 			})
 			.catch(() => {})
