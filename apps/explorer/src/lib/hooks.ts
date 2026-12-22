@@ -11,6 +11,31 @@ export function useIsMounted() {
 	return isMounted
 }
 
+/** Whether `timeout` ms have passed since mount or since `key` last changed. */
+export function useElapsed(props: useElapsed.Props) {
+	const { key, timeout } = props
+
+	const [elapsedKey, setElapsedKey] = React.useState<string | null>(null)
+
+	React.useEffect(() => {
+		const timer = setTimeout(() => setElapsedKey(key), timeout)
+		return () => {
+			clearTimeout(timer)
+			// Start over if this key comes back later.
+			setElapsedKey(null)
+		}
+	}, [key, timeout])
+
+	return elapsedKey === key
+}
+
+export declare namespace useElapsed {
+	type Props = {
+		key: string
+		timeout: number
+	}
+}
+
 export function useCopy(props: useCopy.Props = { timeout: 800 }) {
 	const { timeout } = props
 
