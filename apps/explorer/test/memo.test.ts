@@ -55,7 +55,7 @@ describe('memo display', () => {
 		'فاتورة 123',
 		'חשבונית 123',
 		'Zahlung für März',
-		'Thanks 👍',
+		'Thanks \u{1F44D}',
 	])('keeps the text memo %s', (text) => {
 		expect(decodeMemoForDisplay(stringToHex(text, { size: 32 }))).toBe(text)
 	})
