@@ -7,6 +7,7 @@ import { Addresses } from 'viem/tempo'
 import { getChainId, readContracts } from 'wagmi/actions'
 import { Abis } from '#lib/abis'
 import {
+	fetchTip403PolicyInputSchema,
 	parseTip403PolicyType,
 	updateTip403Member,
 	type Tip403PolicyType,
@@ -18,7 +19,6 @@ import {
 	fetchRecentUniquePolicyLogs,
 } from '#lib/server/tip403-log-utils'
 import { getWagmiConfig } from '#wagmi.config'
-import * as z from 'zod/mini'
 
 const POLICY_LOG_PAGE_SIZE = 10_000
 const RECENT_ACTIVITY_LIMIT = 20
@@ -150,14 +150,7 @@ function decodeCompoundPolicies(data: string | null | undefined) {
 }
 
 export const fetchTip403Policy = createServerFn({ method: 'POST' })
-	.inputValidator(
-		z.object({
-			policyId: z.string(),
-			page: z.number(),
-			limit: z.number(),
-			query: z.string(),
-		}),
-	)
+	.inputValidator((input) => fetchTip403PolicyInputSchema.parse(input))
 	.handler(async ({ data }): Promise<Tip403PolicyResponse | null> => {
 		const policyId = BigInt(data.policyId)
 		const policyTopic = toHex(policyId, { size: 32 })
@@ -337,7 +330,7 @@ export const fetchTip403Policy = createServerFn({ method: 'POST' })
 			})
 		}
 
-		const normalizedQuery = data.query.trim().toLowerCase()
+		const normalizedQuery = data.query.toLowerCase()
 		const allMembers = [...members.values()].filter((member) =>
 			!normalizedQuery ? true : member.toLowerCase().includes(normalizedQuery),
 		)
