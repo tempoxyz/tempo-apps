@@ -985,7 +985,7 @@ lookupRoute
 							storageLayout: artifacts.storageLayout,
 							evm: {
 								bytecode: {
-									object: creationBytecodeData,
+									object: creationBytecodeData ?? undefined,
 									sourceMap: creationCodeArtifacts.sourceMap,
 									linkReferences: creationCodeArtifacts.linkReferences,
 								},

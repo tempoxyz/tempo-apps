@@ -812,7 +812,7 @@ describe('GET /v2/contract/:chainId/:address – verified contract responses', (
 		expect(body.creationMetadataMatch).toBeNull()
 		expect(body.runtimeBytecode.bytecode).toBe('0x6080')
 		const evm = body.stdJsonOutput.contracts['contracts/Token.sol']?.Token?.evm
-		expect(evm?.bytecode).toEqual({ object: null })
+		expect(evm?.bytecode).toEqual({})
 		expect(evm?.deployedBytecode.object).toBe('0x6080')
 	})
 

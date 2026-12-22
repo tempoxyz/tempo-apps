@@ -3819,7 +3819,7 @@
 													"creationMatch": {
 														"type": ["string", "null"],
 														"enum": ["match", "exact_match", null],
-														"description": "Verification status for creation bytecode matching. `null` when the creation bytecode was not matched against the deployment, in which case `creationBytecode` is also `null`, or when the contract is a Tempo-native contract that exposes source without Sourcify bytecode verification.",
+														"description": "Verification status for creation bytecode matching. `null` when the creation bytecode was not matched against the deployment or when the contract is a Tempo-native contract that exposes source without Sourcify bytecode verification.",
 														"title": "VerificationStatusNullable"
 													},
 													"runtimeMatch": {
