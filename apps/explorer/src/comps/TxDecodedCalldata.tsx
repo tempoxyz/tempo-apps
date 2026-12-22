@@ -49,6 +49,17 @@ export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 		}
 	}, [signature])
 
+	const contractAbiItem = useMemo(() => {
+		const contractAbi = address ? getContractInfo(address)?.abi : undefined
+		return (
+			contractAbi &&
+			(getAbiItem({
+				abi: contractAbi,
+				selector,
+			}) as AbiFunction)
+		)
+	}, [address, selector])
+
 	const abiItem = useMemo(() => {
 		const autoloadAbiItem =
 			autoloadAbi &&
@@ -63,13 +74,6 @@ export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 				abi: signatureAbi,
 				selector,
 			}) as AbiFunction)
-		const contractAbi = address ? getContractInfo(address)?.abi : undefined
-		const contractAbiItem =
-			contractAbi &&
-			(getAbiItem({
-				abi: contractAbi,
-				selector,
-			}) as AbiFunction)
 
 		// Items inferred from bytecode carry the selector they were found by. Their
 		// names and inputs are guesses, unlike those of a verified ABI.
@@ -80,7 +84,7 @@ export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 		return (
 			contractAbiItem || verifiedAbiItem || signatureAbiItem || autoloadAbiItem
 		)
-	}, [address, autoloadAbi, signatureAbi, selector])
+	}, [autoloadAbi, contractAbiItem, signatureAbi, selector])
 
 	const rawArgs = abiItem && data.length > 10 ? slice(data, 4) : undefined
 	const { args } = useMemo(() => {
@@ -96,7 +100,10 @@ export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 		return { args: undefined }
 	}, [abiItem, rawArgs])
 
-	if (!isFetched || isAwaitingAbi || !abiItem)
+	// A built-in ABI always wins, so it does not wait for either lookup.
+	const isAwaitingLookup = !contractAbiItem && (!isFetched || isAwaitingAbi)
+
+	if (isAwaitingLookup || !abiItem)
 		return (
 			<div className="bg-distinct rounded-body overflow-hidden">
 				<div className="relative px-[10px] py-[8px]">

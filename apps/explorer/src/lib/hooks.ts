@@ -19,7 +19,11 @@ export function useElapsed(props: useElapsed.Props) {
 
 	React.useEffect(() => {
 		const timer = setTimeout(() => setElapsedKey(key), timeout)
-		return () => clearTimeout(timer)
+		return () => {
+			clearTimeout(timer)
+			// Start over if this key comes back later.
+			setElapsedKey(null)
+		}
 	}, [key, timeout])
 
 	return elapsedKey === key

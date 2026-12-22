@@ -17,6 +17,7 @@ const { lookup } = vi.hoisted(() => ({
 		abi: undefined as Abi | undefined,
 		fetchStatus: 'idle' as 'fetching' | 'idle' | 'paused',
 		hasWaited: false,
+		isSignatureFetched: true,
 		signature: null as string | null,
 	},
 }))
@@ -26,7 +27,10 @@ vi.mock('#lib/queries', () => ({
 		fetchStatus: lookup.fetchStatus,
 		isPending: lookup.abi === undefined,
 	}),
-	useLookupSignature: () => ({ data: lookup.signature, isFetched: true }),
+	useLookupSignature: () => ({
+		data: lookup.signature,
+		isFetched: lookup.isSignatureFetched,
+	}),
 }))
 vi.mock('#lib/hooks', () => ({
 	useCopy: () => ({ copy: vi.fn(), notifying: false }),
@@ -46,6 +50,7 @@ beforeEach(() => {
 	lookup.abi = undefined
 	lookup.fetchStatus = 'idle'
 	lookup.hasWaited = false
+	lookup.isSignatureFetched = true
 	lookup.signature = null
 })
 
@@ -161,5 +166,15 @@ describe('decoded calldata', () => {
 		const html = render()
 		expect(html).toContain(data)
 		expect(html).not.toContain('transfer')
+	})
+
+	it('decodes a built-in function while both lookups are paused', () => {
+		lookup.fetchStatus = 'paused'
+		lookup.isSignatureFetched = false
+		const html = renderToStaticMarkup(
+			createElement(TxDecodedCalldata, { address: Addresses.pathUsd, data }),
+		)
+		expect(html).toContain('transfer')
+		expect(html).not.toContain(data)
 	})
 })
