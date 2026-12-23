@@ -6,6 +6,7 @@ import { Sections } from '#comps/Sections'
 import { useMediaQuery } from '#lib/hooks'
 import {
 	getProject,
+	shortLabel,
 	integrationsQueryOptions,
 	sourceUrl,
 } from '#lib/integrations'
@@ -80,7 +81,7 @@ function ProjectPage() {
 									contracts.map(([address, { label, source }]) => {
 										const cells = [
 											<span key="label" className="truncate">
-												{label}
+												{shortLabel(label, displayName)}
 											</span>,
 											<span
 												key="address"

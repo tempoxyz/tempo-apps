@@ -1,11 +1,11 @@
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Tag } from 'regen-ui'
 import { Button, TextInput } from '@tempoxyz/ds'
 import { ArrowRight, Search } from '@tempoxyz/ds/icons'
 import * as Address from 'ox/Address'
 import * as Hex from 'ox/Hex'
 import * as React from 'react'
+import { IntegrationLabel } from '#comps/IntegrationLabel'
 import { Midcut } from '#comps/Midcut'
 import { useMountAnim } from '#lib/animation'
 import { ProgressLine } from '#comps/ProgressLine'
@@ -727,17 +727,17 @@ export namespace ExploreInput {
 						<div className="flex min-w-0 flex-1 flex-col overflow-hidden">
 							<div className="flex min-w-0 max-w-full items-center gap-[8px]">
 								{suggestion.label ? (
-									<span className="min-w-0 truncate label-15 text-base-content">
-										{suggestion.label}
-									</span>
+									<IntegrationLabel
+										label={suggestion.label}
+										project={suggestion.project}
+										className="label-15 text-base-content"
+									/>
 								) : (
 									<span className="block min-w-0 flex-1 overflow-hidden copy-14 font-mono text-accent">
 										<Midcut value={suggestion.address} prefix="0x" />
 									</span>
 								)}
-								{suggestion.project ? (
-									<Tag className="shrink-0">{suggestion.project}</Tag>
-								) : suggestion.category ? (
+								{suggestion.category ? (
 									<span className="label-12 font-medium text-tertiary bg-base-alt px-[4px] py-[2px] rounded-[4px] shrink-0">
 										{suggestion.category}
 									</span>

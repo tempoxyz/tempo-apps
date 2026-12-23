@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { Address as AddressType } from 'ox'
 import { useAddressHighlight } from '#comps/AddressHighlight'
+import { IntegrationLabel } from '#comps/IntegrationLabel'
 import { Midcut } from '#comps/Midcut'
 import { cx } from '#lib/css'
 import { useIntegration } from '#lib/integrations'
@@ -35,8 +36,13 @@ export function Address(props: Address.Props) {
 				)}
 				{...handlers}
 			>
-				{label ? (
-					<span className="font-sans truncate">{label}</span>
+				{explicitLabel ? (
+					<span className="font-sans truncate">{explicitLabel}</span>
+				) : integration ? (
+					<IntegrationLabel
+						label={integration.label}
+						project={integration.displayName}
+					/>
 				) : (
 					<Midcut align={align} min={chars} prefix="0x" value={address} />
 				)}

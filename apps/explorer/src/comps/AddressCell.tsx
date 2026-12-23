@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { Address } from 'ox'
 import { useAddressHighlight } from '#comps/AddressHighlight'
+import { IntegrationLabel } from '#comps/IntegrationLabel'
 import { Midcut } from '#comps/Midcut'
 import { cx } from '#lib/css'
 import { useIntegration } from '#lib/integrations'
@@ -12,9 +13,13 @@ export function AddressCell(props: {
 }) {
 	const { address, label, asLink = true } = props
 	const { isHighlighted, handlers } = useAddressHighlight(address)
-	const integrationLabel = useIntegration(address)?.label
-	const content = integrationLabel ? (
-		<span className="block truncate font-sans">{integrationLabel}</span>
+	const integration = useIntegration(address)
+	const content = integration ? (
+		<IntegrationLabel
+			label={integration.label}
+			project={integration.displayName}
+			className="max-w-full"
+		/>
 	) : (
 		<Midcut value={address} prefix="0x" />
 	)

@@ -5,6 +5,7 @@ import {
 	fetchIntegrations,
 	type IntegrationSource,
 	type Integrations,
+	shortLabel,
 } from '#lib/server/integrations'
 
 export const integrationsQueryOptions = () =>
@@ -20,10 +21,12 @@ export function useIntegration(address: string) {
 	const { projects, contracts } =
 		useQuery(integrationsQueryOptions()).data ?? empty
 	const contract = contracts[address.toLowerCase()]
+	const displayName = contract && projects[contract.project]?.displayName
 	return (
 		contract && {
 			...contract,
-			displayName: projects[contract.project]?.displayName,
+			label: shortLabel(contract.label, displayName),
+			displayName,
 		}
 	)
 }
@@ -43,6 +46,8 @@ export function getProject(
 		}
 	)
 }
+
+export { shortLabel }
 
 export const sourceUrl = ({ repo, rev, path }: IntegrationSource) =>
 	`${repo}/blob/${rev}/${path}`

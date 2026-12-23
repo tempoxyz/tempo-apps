@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getTempoEnv } from '#lib/env'
 import { getProject } from '#lib/integrations'
-import { getIntegrations, parseIntegrations } from '#lib/server/integrations'
+import {
+	getIntegrations,
+	parseIntegrations,
+	shortLabel,
+} from '#lib/server/integrations'
 import { searchKnownContracts, searchProjects } from '#routes/api/search'
 
 vi.mock('#lib/env', async (importOriginal) => ({
@@ -155,6 +159,15 @@ describe('lookups', () => {
 		).toEqual([oracle, pool])
 		for (const name of ['missing', 'constructor'])
 			expect(getProject(integrations, name)).toBeUndefined()
+	})
+})
+
+describe('shortLabel', () => {
+	it('drops a leading project name only', () => {
+		expect(shortLabel('Aave V4 Core Hub', 'Aave V4')).toBe('Core Hub')
+		expect(shortLabel('Core Hub', 'Aave V4')).toBe('Core Hub')
+		expect(shortLabel('Aave V4', 'Aave V4')).toBe('Aave V4')
+		expect(shortLabel('Aave V4 Core Hub')).toBe('Aave V4 Core Hub')
 	})
 })
 

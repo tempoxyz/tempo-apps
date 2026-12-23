@@ -7,6 +7,7 @@ import {
 	empty,
 	getIntegrations,
 	type Integrations,
+	shortLabel,
 } from '#lib/server/integrations'
 import { getAccountTag } from '#lib/account'
 import {
@@ -104,15 +105,20 @@ function buildAddressResult(
 	const contractInfo = getContractInfo(address)
 	const accountTag = getAccountTag(address)
 	const contract = integrations.contracts[address.toLowerCase()]
+	const project =
+		contract && integrations.projects[contract.project]?.displayName
 
 	return {
 		type: 'address',
 		address,
 		isTip20: isTip20Address(address),
-		label: accountTag?.label ?? contract?.label ?? contractInfo?.name,
+		label:
+			accountTag?.label ??
+			(contract && shortLabel(contract.label, project)) ??
+			contractInfo?.name,
 		description: contractInfo?.description,
 		category: contractInfo?.category,
-		project: contract && integrations.projects[contract.project]?.displayName,
+		project,
 	}
 }
 

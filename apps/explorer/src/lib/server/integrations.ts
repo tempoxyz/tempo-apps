@@ -108,6 +108,12 @@ async function loadIntegrations(): Promise<Record<Network, Integrations>> {
 	}
 }
 
+/** Drops a leading project name from a label shown next to the project tag. */
+export const shortLabel = (label: string, project?: string) =>
+	project && label.startsWith(`${project} `)
+		? label.slice(project.length + 1)
+		: label
+
 export const empty: Integrations = { projects: {}, contracts: {} }
 let snapshot: Record<Network, Integrations> | undefined
 let pending: Promise<void> | undefined

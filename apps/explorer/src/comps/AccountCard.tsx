@@ -96,11 +96,6 @@ export function AccountCard(props: AccountCard.Props): React.JSX.Element {
 							)}
 						</div>
 					</div>
-					{integration && (
-						<p className="label-14 text-primary wrap-anywhere max-w-[32ch] mb-1">
-							{integration.label}
-						</p>
-					)}
 					<p className="font-mono copy-13 text-primary break-all leading-relaxed max-w-[32ch]">
 						{address}
 					</p>
@@ -108,13 +103,16 @@ export function AccountCard(props: AccountCard.Props): React.JSX.Element {
 				...(integration
 					? [
 							<div key="integration" className="flex flex-col gap-1">
-								<Link
-									to="/project/$name"
-									params={{ name: integration.project }}
-									className="w-fit press-down"
-								>
-									<Tag>{integration.displayName}</Tag>
-								</Link>
+								<div className="flex items-center gap-[6px] label-14 text-primary">
+									<Link
+										to="/project/$name"
+										params={{ name: integration.project }}
+										className="shrink-0 press-down"
+									>
+										<Tag>{integration.displayName}</Tag>
+									</Link>
+									<span className="wrap-anywhere">{integration.label}</span>
+								</div>
 								{integration.source && (
 									<a
 										href={sourceUrl(integration.source)}
