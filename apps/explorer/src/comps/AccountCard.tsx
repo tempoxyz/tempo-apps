@@ -1,5 +1,6 @@
 import { ClientOnly, getRouteApi, Link } from '@tanstack/react-router'
 import type { Address } from 'ox'
+import { Tag } from 'regen-ui'
 import { InfoCard } from '#comps/InfoCard'
 import { RelativeTime } from '#comps/RelativeTime'
 import { TokenIcon } from '#comps/TokenIcon'
@@ -110,9 +111,9 @@ export function AccountCard(props: AccountCard.Props): React.JSX.Element {
 								<Link
 									to="/project/$name"
 									params={{ name: integration.project }}
-									className="text-accent hover:underline press-down"
+									className="w-fit press-down"
 								>
-									Part of {integration.displayName} →
+									<Tag>{integration.displayName}</Tag>
 								</Link>
 								{integration.source && (
 									<a

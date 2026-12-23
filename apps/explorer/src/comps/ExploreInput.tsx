@@ -1,5 +1,6 @@
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { Tag } from 'regen-ui'
 import { Button, TextInput } from '@tempoxyz/ds'
 import { ArrowRight, Search } from '@tempoxyz/ds/icons'
 import * as Address from 'ox/Address'
@@ -734,7 +735,9 @@ export namespace ExploreInput {
 										<Midcut value={suggestion.address} prefix="0x" />
 									</span>
 								)}
-								{suggestion.category ? (
+								{suggestion.project ? (
+									<Tag className="shrink-0">{suggestion.project}</Tag>
+								) : suggestion.category ? (
 									<span className="label-12 font-medium text-tertiary bg-base-alt px-[4px] py-[2px] rounded-[4px] shrink-0">
 										{suggestion.category}
 									</span>

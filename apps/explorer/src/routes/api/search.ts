@@ -35,6 +35,7 @@ export type SearchResult =
 			label?: string
 			description?: string
 			category?: ContractInfo['category']
+			project?: string
 	  }
 	| {
 			type: 'transaction'
@@ -102,17 +103,16 @@ function buildAddressResult(
 ): AddressSearchResult {
 	const contractInfo = getContractInfo(address)
 	const accountTag = getAccountTag(address)
+	const contract = integrations.contracts[address.toLowerCase()]
 
 	return {
 		type: 'address',
 		address,
 		isTip20: isTip20Address(address),
-		label:
-			accountTag?.label ??
-			integrations.contracts[address.toLowerCase()]?.label ??
-			contractInfo?.name,
+		label: accountTag?.label ?? contract?.label ?? contractInfo?.name,
 		description: contractInfo?.description,
 		category: contractInfo?.category,
+		project: contract && integrations.projects[contract.project]?.displayName,
 	}
 }
 
