@@ -134,6 +134,29 @@ describe('activitiesToKnownEvents', () => {
 		])
 	})
 
+	test('does not show memos with text-direction characters as text', () => {
+		const text = 'INV \u202E123'
+		const memo = stringToHex(text, { size: 32 })
+		const transfer = (value: string) => ({
+			id: 'x-2',
+			logIndex: 2,
+			title: 'Token transferred',
+			type: 'transfer',
+			data: { memo: value },
+		})
+		const memoNote = (value: string) =>
+			activitiesToKnownEvents([transfer(value)])[0]?.note?.find(
+				([label]) => label === 'Memo',
+			)
+
+		expect(memoNote(memo)).toEqual(['Memo', { type: 'hex', value: memo }])
+		expect(memoNote(text)).toBeUndefined()
+		expect(memoNote('فاتورة 123')).toEqual([
+			'Memo',
+			{ type: 'text', value: 'فاتورة 123' },
+		])
+	})
+
 	test('omits unknown activities so local descriptions can be used', () => {
 		expect(
 			activitiesToKnownEvents([

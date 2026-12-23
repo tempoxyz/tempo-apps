@@ -4,6 +4,7 @@ import type { Hex } from 'ox'
 import * as OxHex from 'ox/Hex'
 import { numberToHex } from 'viem'
 import * as z from 'zod/mini'
+import { simulationGas } from '#lib/domain/simulate-calls'
 import { getExplorerRpcBackend } from '#lib/server/network'
 import { checkRateLimit } from '#lib/server/rate-limit'
 import { hex, zAddress, zHash } from '#lib/zod'
@@ -159,25 +160,31 @@ function rpcBlock(block: SimulationRequest['block']): unknown {
 	return block === 'latest' ? block : { blockHash: block }
 }
 
+/** Per-call gas that keeps the whole request, single call or batch, inside one block. */
+function rpcGas(input: SimulationRequest): Hex.Hex {
+	return numberToHex(BigInt(simulationGas(input.gas, input.calls?.length ?? 1)))
+}
+
 function rpcCall(input: SimulationRequest) {
 	return {
 		from: input.from,
 		to: input.to,
 		data: input.data,
 		value: numberToHex(BigInt(input.value)),
-		gas: numberToHex(BigInt(input.gas)),
+		gas: rpcGas(input),
 	}
 }
 
 /** The batch when there is one, otherwise the single call, as RPC call objects. */
 function rpcCalls(input: SimulationRequest) {
 	if (!input.calls?.length) return [rpcCall(input)]
+	const gas = rpcGas(input)
 	return input.calls.map((call) => ({
 		from: input.from,
 		to: call.to,
 		data: call.data,
 		value: numberToHex(BigInt(call.value)),
-		gas: numberToHex(BigInt(input.gas)),
+		gas,
 	}))
 }
 

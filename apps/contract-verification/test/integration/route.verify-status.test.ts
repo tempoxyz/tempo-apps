@@ -299,7 +299,7 @@ describe('GET /v2/verify/:verificationId — status route', () => {
 			verificationId: string
 			contract: {
 				match: string
-				creationMatch: string
+				creationMatch: string | null
 				runtimeMatch: string
 				matchId: string
 				name: string
@@ -315,6 +315,7 @@ describe('GET /v2/verify/:verificationId — status route', () => {
 		expect(body.contract.name).toBe('TestContract')
 		expect(body.contract.chainId).toBe('185')
 		expect(body.contract.address).toMatch(/^0x[0-9a-fA-F]{40}$/)
+		expect(body.contract.creationMatch).toBeNull()
 		expect(body.contract.runtimeMatch).toBe('exact_match')
 		expect(body.contract.match).toBe('exact_match')
 		expect(body.contract.verifiedAt).toBeTypeOf('string')

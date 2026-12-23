@@ -13,7 +13,9 @@ import {
 	sourcifyError,
 	filterSourcesByCompilerMetadata,
 	getCompilerMetadataSourcePaths,
+	getCompilerMetadataVersion,
 	getCreationTransactionMetadata,
+	resolveSolcVersion,
 	normalizeSourcePath,
 	type CreationTransactionClient,
 } from '#lib/utilities.ts'
@@ -40,6 +42,7 @@ import {
 } from '#lib/bytecode-matching.ts'
 import type { AppEnv } from '#index.tsx'
 import type { ChainRegistry } from '#lib/chain-registry.ts'
+import { getCreationMatchStatus } from '#lib/creation-match-status.ts'
 import { getLogger } from '#lib/logger.ts'
 import { createRpcTransport } from '#lib/rpc.ts'
 import { restoreVerifiedRuntime } from '#lib/verified-runtime.ts'
@@ -381,9 +384,11 @@ verifyRoute
 				const runtimeMatch = existing?.runtimeMetadataMatch
 					? 'exact matches'
 					: 'match'
-				const creationMatch = existing?.creationMetadataMatch
-					? 'exact matches'
-					: 'match'
+				const creationMatchStatus = getCreationMatchStatus(existing)
+				const creationMatch =
+					creationMatchStatus === 'exact_match'
+						? 'exact matches'
+						: (creationMatchStatus ?? 'not matched')
 				return sourcifyError(
 					context,
 					409,
@@ -677,9 +682,7 @@ verifyRoute
 							const runtimeMatchStatus = v.runtimeMetadataMatch
 								? 'exact_match'
 								: 'match'
-							const creationMatchStatus = v.creationMatch
-								? 'exact_match'
-								: 'match'
+							const creationMatchStatus = getCreationMatchStatus(v)
 
 							// Sourcify-compatible response format for completed jobs
 							return context.json({
@@ -738,7 +741,7 @@ verifyRoute
 					const runtimeMatchStatus = v.runtimeMetadataMatch
 						? 'exact_match'
 						: 'match'
-					const creationMatchStatus = v.creationMatch ? 'exact_match' : 'match'
+					const creationMatchStatus = getCreationMatchStatus(v)
 
 					// Sourcify-compatible response format for completed jobs
 					return context.json({
@@ -794,6 +797,7 @@ function exactVerifications(
 				// SQLite takes the other selected verification fields from this minimum's row.
 				matchId: min(verifiedContractsTable.id),
 				runtimeMetadataMatch: verifiedContractsTable.runtimeMetadataMatch,
+				creationMatch: verifiedContractsTable.creationMatch,
 				creationMetadataMatch: verifiedContractsTable.creationMetadataMatch,
 				deployment: contractDeploymentsTable,
 			})
@@ -1190,6 +1194,33 @@ async function runVerificationJob(
 			return
 		}
 
+		const compilerName = isVyper
+			? 'vyper'
+			: isSolarCompilerVersion(compilerVersion)
+				? 'solar'
+				: 'solc'
+		const storedCompilerVersion =
+			compilerName === 'solc'
+				? resolveSolcVersion(compilerVersion, compiledContract.metadata)
+				: compilerVersion
+		if (storedCompilerVersion === null) {
+			const metadataVersion = getCompilerMetadataVersion(
+				compiledContract.metadata,
+			)
+			await db
+				.update(verificationJobsTable)
+				.set({
+					completedAt: new Date().toISOString(),
+					errorCode: 'compiler_version_mismatch',
+					errorData: JSON.stringify({
+						message: `Requested compilerVersion ${compilerVersion} does not match compiled metadata version ${metadataVersion}`,
+					}),
+					compilationTime: Date.now() - startTime,
+				})
+				.where(eq(verificationJobsTable.id, jobId))
+			return
+		}
+
 		const deployedObject = compiledContract.evm.deployedBytecode.object
 		const bytecodeObject = compiledContract.evm.bytecode.object
 		const compiledBytecode = deployedObject.startsWith('0x')
@@ -1439,11 +1470,6 @@ async function runVerificationJob(
 		}
 
 		// Get or create compiled contract
-		const compilerName = isVyper
-			? 'vyper'
-			: isSolarCompilerVersion(compilerVersion)
-				? 'solar'
-				: 'solc'
 		const existingCompilation = await db
 			.select({ id: compiledContractsTable.id })
 			.from(compiledContractsTable)
@@ -1451,7 +1477,7 @@ async function runVerificationJob(
 				and(
 					eq(compiledContractsTable.runtimeCodeHash, runtimeCodeHashSha256),
 					eq(compiledContractsTable.compiler, compilerName),
-					eq(compiledContractsTable.version, compilerVersion),
+					eq(compiledContractsTable.version, storedCompilerVersion),
 				),
 			)
 			.limit(1)
@@ -1501,7 +1527,7 @@ async function runVerificationJob(
 			await db.insert(compiledContractsTable).values({
 				id: compilationId,
 				compiler: compilerName,
-				version: compilerVersion,
+				version: storedCompilerVersion,
 				language: stdJsonInput.language,
 				name: contractName,
 				// Normalized like the stored source paths, so the name always points at one of them.

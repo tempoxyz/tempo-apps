@@ -39,6 +39,7 @@ export function TxEventMemoLine(
 		>
 			<span className="text-tertiary shrink-0">Memo:</span>
 			<span
+				dir="auto"
 				className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
 				title={memo}
 			>

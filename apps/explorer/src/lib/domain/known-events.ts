@@ -1882,7 +1882,10 @@ function createDetectors(
 		tip20Factory(event: ParsedEvent) {
 			const { eventName, args } = event
 
-			if (eventName === 'TokenCreated')
+			if (
+				eventName === 'TokenCreated' &&
+				Address.isEqual(event.address, Addresses.tip20Factory)
+			)
 				return {
 					type: 'create token',
 					parts: [

@@ -26,6 +26,9 @@ import CopyIcon from '~icons/lucide/copy'
 import FlaskIcon from '~icons/lucide/flask-conical'
 import LinkIcon from '~icons/lucide/link'
 import PlayIcon from '~icons/lucide/play'
+import { getTempoChain } from '#wagmi.config.ts'
+
+const TEMPO_CHAIN_ID = getTempoChain().id
 
 function getWriteErrorMessage(err: Error): string {
 	// Walk the cause chain to find the deepest shortMessage/message
@@ -173,6 +176,7 @@ function WriteContractFunction(props: {
 	const hasInputs = fn.inputs.length > 0 || isPayable
 
 	const connection = useConnection()
+	const onTempo = connection.chainId === TEMPO_CHAIN_ID
 	const queryClient = useQueryClient()
 
 	const writeContract = useWriteContract({
@@ -269,18 +273,28 @@ function WriteContractFunction(props: {
 					{connection.status === 'connected' && (
 						<button
 							type="button"
-							title="Execute"
+							title={
+								onTempo ? 'Execute' : 'Switch your wallet to Tempo to execute'
+							}
 							disabled={
-								writeContract.isPending || (hasInputs && !allInputsFilled)
+								!onTempo ||
+								writeContract.isPending ||
+								(hasInputs && !allInputsFilled)
 							}
 							className={cx(
 								'text-accent cursor-pointer press-down h-full py-[10px] pl-[4px] focus-visible:-outline-offset-2!',
 								hasInputs ? 'pr-[4px]' : 'pr-[12px]',
-								(writeContract.isPending || (hasInputs && !allInputsFilled)) &&
+								(!onTempo ||
+									writeContract.isPending ||
+									(hasInputs && !allInputsFilled)) &&
 									'opacity-50 cursor-not-allowed',
 							)}
 							onClick={() =>
+								onTempo &&
 								writeContract.mutate({
+									// Pin the chain: wagmi otherwise sends on whatever network
+									// the wallet is on, where this address may hold other code.
+									chainId: TEMPO_CHAIN_ID,
 									address: props.address,
 									abi: bound.abi,
 									functionName: bound.functionName,

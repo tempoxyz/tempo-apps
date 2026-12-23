@@ -24,6 +24,7 @@ import {
 } from '#lib/domain/transaction-activities'
 import { api } from '#lib/server/tempo-api'
 import { getTransactionActivities } from '#lib/server/transaction-activities'
+import { mapWithConcurrency } from '#lib/network'
 import { parseTimestamp } from '#lib/timestamp'
 import { propAmmPairTokens } from '#lib/propamm'
 import {
@@ -35,6 +36,10 @@ import { zonePortalAbi } from '#lib/abis'
 import { isZonePortalAddress } from '#lib/domain/zones'
 
 export const [MAX_LIMIT, DEFAULT_LIMIT] = [10, 10]
+/** Tokens whose metadata one page looks up; the rest render without it. */
+export const MAX_METADATA_TOKENS = 100
+/** Matches the RPC transport's batch size, so one batch is in flight at a time. */
+export const METADATA_CONCURRENCY = 50
 const HISTORY_TOTAL_CACHE_TTL = 60_000
 const HISTORY_TOTAL_CACHE_MAX_ENTRIES = 50
 // One selector per submitBatch signature (T13 added tokenEnablementTransition).
@@ -323,40 +328,59 @@ async function fetchFilteredHistoryPage(
 }
 
 /**
- * Resolves TIP-20 metadata for every token referenced by the page's event
- * logs (symbol/decimals for the known-event summaries).
+ * Takes up to `max` distinct tokens, one per row in turn, so a row with many
+ * tokens doesn't use up the other rows' share.
+ */
+function selectMetadataTokens(
+	tokensByRow: readonly (readonly Address.Address[])[],
+	max: number,
+): Address.Address[] {
+	const selected = new Set<Address.Address>()
+	const longest = Math.max(0, ...tokensByRow.map((tokens) => tokens.length))
+	for (let i = 0; i < longest; i++)
+		for (const tokens of tokensByRow) {
+			if (selected.size >= max) return [...selected]
+			const token = tokens[i]
+			if (token) selected.add(token)
+		}
+	return [...selected]
+}
+
+/**
+ * Resolves TIP-20 metadata for the tokens referenced by the page's event
+ * logs (symbol/decimals for the known-event summaries), up to
+ * `MAX_METADATA_TOKENS` per page.
  */
 export async function buildTokenMetadataLookup(
 	rows: readonly TransactionRow[],
 ): Promise<(address: Address.Address) => Metadata | undefined> {
 	const config = getWagmiConfig()
-	const tokenAddresses = new Set<Address.Address>()
-	for (const row of rows) {
+	const chainId = getTempoChain().id
+	const tokensByRow = rows.map((row) => {
 		const logs = row.meta?.receipt?.logs ?? []
-		for (const log of logs) {
-			if (isTip20Address(log.address)) {
-				tokenAddresses.add(log.address as Address.Address)
-			}
-		}
-		// propAMM quotes name their pair's tokens without a log from them.
-		for (const token of propAmmPairTokens(
-			getTempoChain().id,
-			logs as unknown as Log[],
-		))
-			tokenAddresses.add(token)
-	}
+		const tokens = [
+			...logs.map((log) => log.address).filter(isTip20Address),
+			// propAMM quotes name their pair's tokens without a log from them.
+			...propAmmPairTokens(chainId, logs as unknown as Log[]),
+		]
+		return [
+			...new Set(tokens.map((token) => token.toLowerCase() as Address.Address)),
+		]
+	})
 
-	const entries = await Promise.all(
-		[...tokenAddresses].map(async (token) => {
+	const entries = await mapWithConcurrency(
+		selectMetadataTokens(tokensByRow, MAX_METADATA_TOKENS),
+		async (token) => {
 			try {
 				const metadata = await Actions.token.getMetadata(config as Config, {
 					token,
 				})
-				return [token.toLowerCase(), metadata] as const
+				return [token, metadata] as const
 			} catch {
-				return [token.toLowerCase(), undefined] as const
+				return [token, undefined] as const
 			}
-		}),
+		},
+		METADATA_CONCURRENCY,
 	)
 	const metadataByToken = new Map<string, Metadata | undefined>(entries)
 	return (address) => metadataByToken.get(address.toLowerCase())

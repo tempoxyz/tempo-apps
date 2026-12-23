@@ -23,6 +23,9 @@ import {
 const width = 76
 const indent = '  '
 
+// Control, format and unassigned characters, plus line and paragraph separators.
+const nonPrintable = /[\p{C}\p{Zl}\p{Zp}]/gu
+
 type ReceiptTextData = {
 	block: { timestamp: bigint }
 	receipt: Pick<
@@ -104,7 +107,7 @@ export function renderReceiptText(
 
 	if (totalDisplay !== undefined) lines.push(leftRight('TOTAL', totalDisplay))
 
-	return lines.join('\n')
+	return lines.map(toPrintable).join('\n')
 }
 
 function getEventAction(event: KnownEvent): string {
@@ -167,12 +170,19 @@ function formatAmount(
 	return suffix ? `${value} ${suffix}` : value
 }
 
+/** Event text comes from contracts, so each entry must stay on one plain line. */
+function toPrintable(text: string): string {
+	return text.replace(nonPrintable, '')
+}
+
 function center(text: string): string {
 	const padding = Math.max(0, Math.floor((width - text.length) / 2))
 	return ' '.repeat(padding) + text
 }
 
 function leftRight(left: string, right: string): string {
-	const spacing = Math.max(1, width - left.length - right.length)
-	return left + ' '.repeat(spacing) + right
+	const start = toPrintable(left)
+	const end = toPrintable(right)
+	const spacing = Math.max(1, width - start.length - end.length)
+	return start + ' '.repeat(spacing) + end
 }

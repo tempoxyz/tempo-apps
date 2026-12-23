@@ -14,6 +14,8 @@ import {
 	filterSourcesByCompilerMetadata,
 	formatError,
 	getCompilerMetadataSourcePaths,
+	getCompilerMetadataVersion,
+	resolveSolcVersion,
 	handleError,
 	normalizeSourcePath,
 	sourcifyError,
@@ -137,6 +139,42 @@ describe('compiler metadata source filtering', () => {
 		})
 
 		expect(filterSourcesByCompilerMetadata(sources, metadata)).toBeNull()
+	})
+})
+
+describe('compiler metadata version resolution', () => {
+	const metadata = JSON.stringify({
+		compiler: { version: '0.8.30+commit.73712a01' },
+	})
+
+	it('extracts compiler.version from metadata', () => {
+		expect(getCompilerMetadataVersion(metadata)).toBe('0.8.30+commit.73712a01')
+		expect(getCompilerMetadataVersion(undefined)).toBeNull()
+		expect(getCompilerMetadataVersion('{not json')).toBeNull()
+		expect(
+			getCompilerMetadataVersion(JSON.stringify({ compiler: {} })),
+		).toBeNull()
+	})
+
+	it('accepts matching versions and normalizes bare or v-prefixed tags', () => {
+		expect(resolveSolcVersion('0.8.30+commit.73712a01', metadata)).toBe(
+			'0.8.30+commit.73712a01',
+		)
+		expect(resolveSolcVersion('v0.8.30+commit.73712a01', metadata)).toBe(
+			'0.8.30+commit.73712a01',
+		)
+		expect(resolveSolcVersion('0.8.30', metadata)).toBe(
+			'0.8.30+commit.73712a01',
+		)
+		expect(resolveSolcVersion('v0.8.30', metadata)).toBe(
+			'0.8.30+commit.73712a01',
+		)
+	})
+
+	it('rejects a mismatched commit suffix or release tag', () => {
+		expect(resolveSolcVersion('0.8.30+commit.deadbeef', metadata)).toBeNull()
+		expect(resolveSolcVersion('v0.8.30+commit.deadbeef', metadata)).toBeNull()
+		expect(resolveSolcVersion('0.8.29', metadata)).toBeNull()
 	})
 })
 

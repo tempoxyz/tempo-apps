@@ -271,6 +271,11 @@ export namespace LineItems {
 				}
 
 				case 'TokenCreated': {
+					if (!Address.isEqual(event.address, Addresses.tip20Factory)) {
+						items.main.push(LineItem.noop(event))
+						break
+					}
+
 					const { symbol } = event.args
 					items.main.push(
 						LineItem.from({

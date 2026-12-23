@@ -4,9 +4,11 @@ import { decodeAbiParameters, parseAbiItem, slice } from 'viem'
 import type { Abi, Address, Hex } from 'viem'
 import { AbiArgument } from '#comps/AbiArgument'
 import { getAbiItem, getContractInfo } from '#lib/domain/contracts'
-import { useCopy } from '#lib/hooks'
+import { useCopy, useElapsed } from '#lib/hooks'
 import { useAutoloadAbi, useLookupSignature } from '#lib/queries'
 import CopyIcon from '~icons/lucide/copy'
+
+const abiWaitMs = 3_000
 
 export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 	const { address, data } = props
@@ -15,10 +17,23 @@ export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 	const copyRaw = useCopy()
 	const [showRaw, setShowRaw] = useState(false)
 
-	const { data: autoloadAbi } = useAutoloadAbi({
+	const {
+		data: autoloadAbi,
+		fetchStatus,
+		isPending,
+	} = useAutoloadAbi({
 		address,
 		enabled: Boolean(data) && data !== '0x',
 	})
+	const hasWaited = useElapsed({
+		key: `${address}:${fetchStatus}`,
+		timeout: abiWaitMs,
+	})
+	// Wait for the ABI so a looked-up signature is not shown in its place. The
+	// wait is limited because the lookup can be slow or never finish.
+	const isAwaitingAbi =
+		isPending &&
+		(fetchStatus === 'paused' || (fetchStatus === 'fetching' && !hasWaited))
 
 	const { data: signature, isFetched } = useLookupSignature({
 		selector,
@@ -34,6 +49,17 @@ export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 		}
 	}, [signature])
 
+	const contractAbiItem = useMemo(() => {
+		const contractAbi = address ? getContractInfo(address)?.abi : undefined
+		return (
+			contractAbi &&
+			(getAbiItem({
+				abi: contractAbi,
+				selector,
+			}) as AbiFunction)
+		)
+	}, [address, selector])
+
 	const abiItem = useMemo(() => {
 		const autoloadAbiItem =
 			autoloadAbi &&
@@ -48,18 +74,17 @@ export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 				abi: signatureAbi,
 				selector,
 			}) as AbiFunction)
-		const contractAbi = address ? getContractInfo(address)?.abi : undefined
-		const contractAbiItem =
-			contractAbi &&
-			(getAbiItem({
-				abi: contractAbi,
-				selector,
-			}) as AbiFunction)
 
-		return [autoloadAbiItem, contractAbiItem, signatureAbiItem]
-			.filter((item): item is AbiFunction => Boolean(item))
-			.sort((a, b) => (b.inputs?.length ?? 0) - (a.inputs?.length ?? 0))[0]
-	}, [address, autoloadAbi, signatureAbi, selector])
+		// Items inferred from bytecode carry the selector they were found by. Their
+		// names and inputs are guesses, unlike those of a verified ABI.
+		const isInferred = autoloadAbiItem && 'selector' in autoloadAbiItem
+		const verifiedAbiItem = isInferred ? undefined : autoloadAbiItem
+
+		// Selectors are not unique, so a looked-up signature is only a fallback.
+		return (
+			contractAbiItem || verifiedAbiItem || signatureAbiItem || autoloadAbiItem
+		)
+	}, [autoloadAbi, contractAbiItem, signatureAbi, selector])
 
 	const rawArgs = abiItem && data.length > 10 ? slice(data, 4) : undefined
 	const { args } = useMemo(() => {
@@ -75,7 +100,10 @@ export function TxDecodedCalldata(props: TxDecodedCalldata.Props) {
 		return { args: undefined }
 	}, [abiItem, rawArgs])
 
-	if (!isFetched || !abiItem)
+	// A built-in ABI always wins, so it does not wait for either lookup.
+	const isAwaitingLookup = !contractAbiItem && (!isFetched || isAwaitingAbi)
+
+	if (isAwaitingLookup || !abiItem)
 		return (
 			<div className="bg-distinct rounded-body overflow-hidden">
 				<div className="relative px-[10px] py-[8px]">

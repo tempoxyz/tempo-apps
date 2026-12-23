@@ -18,7 +18,12 @@ import { TimeColumnHeader, useTimeFormat } from '#comps/TimeFormat'
 import { TimestampCell } from '#comps/TimestampCell'
 import { TransactionCell } from '#comps/TransactionCell'
 import { cx } from '#lib/css'
-import { parseTip403PolicyId } from '#lib/domain/tip403'
+import {
+	clampTip403Limit,
+	clampTip403Page,
+	parseTip403PolicyId,
+	TIP403_QUERY_MAX_LENGTH,
+} from '#lib/domain/tip403'
 import type {
 	Tip403PolicyResponse,
 	Tip403PolicyEvent,
@@ -42,12 +47,12 @@ export const Route = createFileRoute('/_layout/policy/$id')({
 		</div>
 	),
 	validateSearch: z.object({
-		page: z.prefault(z.coerce.number(), defaultSearchValues.page),
+		page: z.prefault(
+			z.pipe(z.coerce.number(), z.transform(clampTip403Page)),
+			defaultSearchValues.page,
+		),
 		limit: z.prefault(
-			z.pipe(
-				z.coerce.number(),
-				z.transform((value) => Math.min(100, Math.max(5, value))),
-			),
+			z.pipe(z.coerce.number(), z.transform(clampTip403Limit)),
 			defaultSearchValues.limit,
 		),
 		q: z.prefault(z.string(), defaultSearchValues.q),
@@ -58,7 +63,12 @@ export const Route = createFileRoute('/_layout/policy/$id')({
 		const policyId = parseTip403PolicyId(params.id)
 		if (!policyId) throw notFound()
 		const policy = await fetchTip403Policy({
-			data: { policyId, page: deps.page, limit: deps.limit, query: deps.q },
+			data: {
+				policyId,
+				page: deps.page,
+				limit: deps.limit,
+				query: deps.q.trim().slice(0, TIP403_QUERY_MAX_LENGTH),
+			},
 		})
 		if (!policy) throw notFound()
 		return policy

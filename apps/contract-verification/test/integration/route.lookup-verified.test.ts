@@ -144,6 +144,7 @@ async function insertVerifiedContractFixture(opts?: {
 	storageLayout?: unknown
 	metadata?: unknown
 	runtimeMetadataMatch?: boolean
+	creationMatch?: boolean
 	creationMetadataMatch?: boolean
 	withTransformations?: boolean
 	withSignatures?: boolean
@@ -307,7 +308,7 @@ async function insertVerifiedContractFixture(opts?: {
 	await db.insert(DB.verifiedContractsTable).values({
 		deploymentId,
 		compilationId,
-		creationMatch: true,
+		creationMatch: opts?.creationMatch ?? true,
 		runtimeMatch: true,
 		creationMetadataMatch: opts?.creationMetadataMatch ?? true,
 		runtimeMetadataMatch: opts?.runtimeMetadataMatch ?? true,
@@ -758,6 +759,61 @@ describe('GET /v2/contract/:chainId/:address – verified contract responses', (
 			'5': [{ start: 0, length: 32 }],
 		})
 		expect(runtime.cborAuxdata).toEqual({ offset: 100 })
+	})
+
+	it('omits creation bytecode and artifacts when creation was not matched', async () => {
+		await insertVerifiedContractFixture({
+			creationMatch: false,
+			creationSourceMap: '1:2:3:-:0',
+			creationLinkReferences: {
+				'Lib.sol': { Lib: [{ start: 0, length: 20 }] },
+			},
+			creationCborAuxdata: { offset: 200 },
+		})
+
+		const minimal = await app.request(
+			`/v2/contract/${chainId}/${address}`,
+			{},
+			env,
+		)
+		expect(await minimal.json()).toMatchObject({
+			match: 'exact_match',
+			runtimeMatch: 'exact_match',
+			creationMatch: null,
+		})
+
+		const res = await app.request(
+			`/v2/contract/${chainId}/${address}?fields=all`,
+			{},
+			env,
+		)
+		expect(res.status).toBe(200)
+		const text = await res.text()
+		// The stored creation code, its source map and its auxdata appear nowhere in the response.
+		expect(text).not.toContain('60806040')
+		expect(text).not.toContain('1:2:3:-:0')
+		expect(text).not.toContain('Lib.sol')
+
+		const body = JSON.parse(text) as {
+			creationBytecode: unknown
+			creationMetadataMatch: unknown
+			runtimeBytecode: { bytecode: string }
+			stdJsonOutput: {
+				contracts: Record<
+					string,
+					Record<
+						string,
+						{ evm: { bytecode: unknown; deployedBytecode: { object: string } } }
+					>
+				>
+			}
+		}
+		expect(body.creationBytecode).toBeNull()
+		expect(body.creationMetadataMatch).toBeNull()
+		expect(body.runtimeBytecode.bytecode).toBe('0x6080')
+		const evm = body.stdJsonOutput.contracts['contracts/Token.sol']?.Token?.evm
+		expect(evm?.bytecode).toEqual({})
+		expect(evm?.deployedBytecode.object).toBe('0x6080')
 	})
 
 	// -----------------------------------------------------------------------

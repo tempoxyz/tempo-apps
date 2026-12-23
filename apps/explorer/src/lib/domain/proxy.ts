@@ -32,13 +32,54 @@ const BEACON_IMPLEMENTATION_ABI = [
 	},
 ] as const
 
-export type ProxyType = 'EIP-1967' | 'EIP-1822' | 'Beacon' | 'Legacy'
+export type ProxyType =
+	| 'EIP-1967'
+	| 'EIP-1822'
+	| 'Beacon'
+	| 'Legacy'
+	| 'EIP-1167'
 
 export type ProxyInfo = {
 	isProxy: boolean
 	type?: ProxyType
 	implementationAddress?: Address.Address
 	beaconAddress?: Address.Address
+	/**
+	 * True only when the visited address's runtime code proves it delegates to
+	 * `implementationAddress`. Storage slots and `implementation()` return
+	 * values are written by the contract itself, so on their own they are a
+	 * claim, not proof: any contract can report any implementation.
+	 */
+	delegationVerified: boolean
+}
+
+// ERC-1167 minimal proxy runtime: the implementation address sits between
+// the prefix and suffix, and the code does nothing but delegate to it.
+const MINIMAL_PROXY_PREFIX = '0x363d3d373d3d3d363d73'
+const MINIMAL_PROXY_SUFFIX = '5af43d82803e903d91602b57fd5bf3'
+
+/**
+ * Return the implementation of an exact ERC-1167 minimal proxy runtime, or
+ * undefined for any other code.
+ */
+export function getMinimalProxyImplementation(
+	code: Hex.Hex | undefined,
+): Address.Address | undefined {
+	if (!code) return undefined
+	const lower = code.toLowerCase()
+	if (
+		lower.length !==
+			MINIMAL_PROXY_PREFIX.length + 40 + MINIMAL_PROXY_SUFFIX.length ||
+		!lower.startsWith(MINIMAL_PROXY_PREFIX) ||
+		!lower.endsWith(MINIMAL_PROXY_SUFFIX)
+	)
+		return undefined
+	const implementation = `0x${lower.slice(MINIMAL_PROXY_PREFIX.length, MINIMAL_PROXY_PREFIX.length + 40)}`
+	try {
+		return getAddress(implementation) as Address.Address
+	} catch {
+		return undefined
+	}
 }
 
 // Use a generic client type that works with wagmi's PublicClient
@@ -47,8 +88,24 @@ type Client = {
 		address: `0x${string}`
 		slot: `0x${string}`
 	}) => Promise<`0x${string}` | undefined>
+	getCode: (args: {
+		address: `0x${string}`
+	}) => Promise<`0x${string}` | undefined>
 	// biome-ignore lint/suspicious/noExplicitAny: wagmi client type compatibility
 	readContract: (args: any) => Promise<unknown>
+}
+
+async function readCode(
+	client: Client,
+	address: Address.Address,
+): Promise<Hex.Hex | undefined> {
+	try {
+		return (await client.getCode({ address: address as `0x${string}` })) as
+			| Hex.Hex
+			| undefined
+	} catch {
+		return undefined
+	}
 }
 
 function extractAddressFromSlot(
@@ -113,16 +170,33 @@ async function tryCallImplementation(
 
 /**
  * Detect if an address is a proxy contract and resolve its implementation.
+ *
+ * Only an exact ERC-1167 runtime sets `delegationVerified`. Slot and
+ * `implementation()` matches are returned unverified so the UI can warn
+ * before using another contract's ABI for writes to this address.
  */
 export async function detectProxy(
 	client: Client,
 	address: Address.Address,
 ): Promise<ProxyInfo> {
-	const [implSlotValue, beaconSlotValue, uupsSlotValue] = await Promise.all([
-		readStorageSlot(client, address, IMPLEMENTATION_SLOT),
-		readStorageSlot(client, address, BEACON_SLOT),
-		readStorageSlot(client, address, PROXIABLE_SLOT),
-	])
+	const [code, implSlotValue, beaconSlotValue, uupsSlotValue] =
+		await Promise.all([
+			readCode(client, address),
+			readStorageSlot(client, address, IMPLEMENTATION_SLOT),
+			readStorageSlot(client, address, BEACON_SLOT),
+			readStorageSlot(client, address, PROXIABLE_SLOT),
+		])
+
+	// 0. ERC-1167 minimal proxy: the code itself names the implementation.
+	const minimalImpl = getMinimalProxyImplementation(code)
+	if (minimalImpl) {
+		return {
+			isProxy: true,
+			type: 'EIP-1167',
+			implementationAddress: minimalImpl,
+			delegationVerified: true,
+		}
+	}
 
 	// 1. Check EIP-1967 implementation slot
 	if (implSlotValue) {
@@ -132,6 +206,7 @@ export async function detectProxy(
 				isProxy: true,
 				type: 'EIP-1967',
 				implementationAddress: implAddress,
+				delegationVerified: false,
 			}
 		}
 	}
@@ -151,6 +226,7 @@ export async function detectProxy(
 					type: 'Beacon',
 					implementationAddress: resolvedAddr,
 					beaconAddress,
+					delegationVerified: false,
 				}
 			}
 		}
@@ -164,6 +240,7 @@ export async function detectProxy(
 				isProxy: true,
 				type: 'EIP-1822',
 				implementationAddress: implAddress,
+				delegationVerified: false,
 			}
 		}
 	}
@@ -179,8 +256,9 @@ export async function detectProxy(
 			isProxy: true,
 			type: 'Legacy',
 			implementationAddress: legacyImplAddress,
+			delegationVerified: false,
 		}
 	}
 
-	return { isProxy: false }
+	return { isProxy: false, delegationVerified: false }
 }
