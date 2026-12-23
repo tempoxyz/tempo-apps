@@ -186,6 +186,8 @@ function getTarget(path: string, search: URLSearchParams): string {
 			return page(`/explorer/vaults/${second}`)
 		if (first === 'policy' && /^\d+$/.test(second))
 			return page(`/explorer/policy/${second}`)
+		if (first === 'project' && /^[a-z][a-z0-9-]{0,38}$/.test(second))
+			return page(`/explorer/project/${second}`)
 	}
 
 	if (segments.length === 3 && second && third) {

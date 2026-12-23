@@ -18,7 +18,6 @@ const EXPLORER_HOST_REDIRECTS = new Map([
 const NON_INDEXABLE_EXPLORER_HOSTS = new Set([
 	'explore.31318.tempo.xyz',
 	'explore.devnet.tempo.xyz',
-	'explore.nextfork.devnet.tempo.xyz',
 ])
 
 export type ExplorerHostPolicy = { type: 'redirect'; location: string }
@@ -42,9 +41,7 @@ export function getExplorerHostPolicy(
 export function isNonIndexableExplorerHost(hostname: string): boolean {
 	const host = hostname.toLowerCase()
 	return (
-		NON_INDEXABLE_EXPLORER_HOSTS.has(host) ||
-		host.includes('explorer-devnet') ||
-		host.includes('explorer-nextfork')
+		NON_INDEXABLE_EXPLORER_HOSTS.has(host) || host.includes('explorer-devnet')
 	)
 }
 

@@ -60,11 +60,6 @@ jobs:
             worker: explorer-devnet
             wrangler-config: dist/server/wrangler.json
             build-command: EXPLORER_PREVIEW=1 CLOUDFLARE_ENV=devnet bash scripts/build.sh
-          - app: explorer
-            env: nextfork
-            worker: explorer-nextfork
-            wrangler-config: dist/server/wrangler.json
-            build-command: EXPLORER_PREVIEW=1 CLOUDFLARE_ENV=nextfork bash scripts/build.sh
           # Each preview environment is the production config without routes
           # or crons.
           - app: og
@@ -159,7 +154,6 @@ jobs:
           - explorer-testnet
           - explorer-mainnet
           - explorer-devnet
-          - explorer-nextfork
           - og
           - tokenlist
           - tempo-snapshots-viewer

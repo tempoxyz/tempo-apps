@@ -34,9 +34,7 @@ describe('Explorer indexing controls', () => {
 	it.each([
 		'explore.31318.tempo.xyz',
 		'explore.devnet.tempo.xyz',
-		'explore.nextfork.devnet.tempo.xyz',
 		'explorer-devnet.example.workers.dev',
-		'explorer-nextfork.example.workers.dev',
 	])('marks %s as non-indexable', (hostname) => {
 		expect(isNonIndexableExplorerHost(hostname)).toBe(true)
 	})
@@ -72,7 +70,6 @@ describe('Explorer metadata', () => {
 
 	it('does not emit a canonical URL for development networks', () => {
 		expect(getCanonicalExplorerUrl('devnet', '/')).toBeUndefined()
-		expect(getCanonicalExplorerUrl('nextfork', '/')).toBeUndefined()
 	})
 
 	it('connects the Explorer application to the canonical Tempo organization', () => {

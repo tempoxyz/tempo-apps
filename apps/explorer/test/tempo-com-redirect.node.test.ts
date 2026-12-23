@@ -49,6 +49,7 @@ describe('explore.tempo.xyz', () => {
 		['/block/countdown/99000000', '/explorer/block/countdown/99000000/'],
 		['/blocks', '/explorer/blocks/'],
 		['/blocks?from=5', '/explorer/blocks/?from=5'],
+		['/project/aave', '/explorer/project/aave/'],
 		[`/address/${address}`, `/explorer/address/${address}/`],
 		[`/address/${address}/`, `/explorer/address/${address}/`],
 		[`/${address}`, `/explorer/address/${address}/`],
