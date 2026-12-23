@@ -4,6 +4,7 @@ import { getProject } from '#lib/integrations'
 import { getIntegrations, parseIntegrations } from '#lib/server/integrations'
 import { searchKnownContracts, searchProjects } from '#routes/api/search'
 
+vi.mock('cloudflare:workers', () => ({ waitUntil: vi.fn() }))
 vi.mock('#lib/env', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/env')>()),
 	getTempoEnv: vi.fn(() => 'mainnet'),

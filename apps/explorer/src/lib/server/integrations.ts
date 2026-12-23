@@ -1,4 +1,4 @@
-import { createServerFn } from '@tanstack/react-start'
+import { waitUntil } from 'cloudflare:workers'
 import type { Address } from 'ox'
 import { getAccountTag } from '#lib/account'
 import { contractRegistry } from '#lib/domain/contracts'
@@ -134,11 +134,11 @@ export async function getIntegrations(): Promise<Integrations> {
 			},
 			(error) => console.error('Failed to refresh integrations', error),
 		)
+		// Keeps a background refresh alive after the response that started it.
+		try {
+			waitUntil(pending)
+		} catch {}
 	}
 	if (!snapshot) await pending
 	return snapshot?.[network] ?? empty
 }
-
-export const fetchIntegrations = createServerFn({ method: 'GET' }).handler(() =>
-	getIntegrations(),
-)

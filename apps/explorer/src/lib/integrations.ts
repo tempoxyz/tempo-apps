@@ -1,11 +1,15 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
+import { createServerFn } from '@tanstack/react-start'
 import { getTempoEnv } from '#lib/env'
 import {
-	empty,
-	fetchIntegrations,
+	getIntegrations,
 	type IntegrationSource,
 	type Integrations,
 } from '#lib/server/integrations'
+
+const fetchIntegrations = createServerFn({ method: 'GET' }).handler(() =>
+	getIntegrations(),
+)
 
 export const integrationsQueryOptions = () =>
 	queryOptions({
@@ -16,9 +20,7 @@ export const integrationsQueryOptions = () =>
 	})
 
 export const useIntegration = (address: string) =>
-	(useQuery(integrationsQueryOptions()).data ?? empty).contracts[
-		address.toLowerCase()
-	]
+	useQuery(integrationsQueryOptions()).data?.contracts[address.toLowerCase()]
 
 /** A project with its contracts sorted by label, or undefined when unknown. */
 export function getProject(

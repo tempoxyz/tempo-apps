@@ -42,7 +42,7 @@ export const Route = createFileRoute('/_layout/project/$name')({
 	},
 })
 
-function ProjectPage() {
+function ProjectPage(): React.JSX.Element {
 	const { displayName, repo, contracts } = Route.useLoaderData()
 	const mode = useMediaQuery('(max-width: 799px)') ? 'stacked' : 'tabs'
 
@@ -63,7 +63,7 @@ function ProjectPage() {
 						href={repo}
 						target="_blank"
 						rel="noopener noreferrer"
-						className="inline-flex items-center gap-1.5 self-start rounded-full border border-card-border bg-card px-4 py-1 copy-13 text-secondary hover:text-primary press-down"
+						className="-ml-[17px] sm:ml-0 inline-flex items-center gap-1.5 self-start rounded-full border border-card-border bg-card px-4 py-1 copy-13 text-secondary hover:text-primary press-down"
 					>
 						<Github className="size-3.5" />
 						{repo.replace('https://github.com/', '')}
