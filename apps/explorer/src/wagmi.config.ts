@@ -24,12 +24,16 @@ import { tempoWallet } from 'wagmi/connectors'
 
 export type WagmiConfig = ReturnType<typeof getWagmiConfig>
 let wagmiConfigSingleton: ReturnType<typeof createConfig> | null = null
-// On the server, one RPC client per incoming request: viem batches and
-// dedupes in-flight RPC calls in module-global caches keyed by client and URL,
-// so a client shared across requests lets one request await a promise settled
-// by another request's fetch, which the Workers runtime cancels as hung. The
-// config itself (connectors, store) stays one per isolate: building it sets up
-// the wallet connector, which registers itself in a module-global set.
+// On the server, each incoming request gets its own view of the config, with
+// its own RPC clients and state:
+// - viem batches and dedupes in-flight RPC calls in module-global caches keyed
+//   by client and URL, so a client shared across requests lets one request
+//   await a promise settled by another request's fetch, which the Workers
+//   runtime cancels as hung.
+// - `WagmiProvider` writes the request's cookie state to the config while
+//   rendering, so that state must not outlive the request.
+// The underlying config (chains, connectors) stays one per isolate: building it
+// sets up the wallet connector, which registers itself in a module-global set.
 const serverWagmiConfigs = new WeakMap<
 	Request,
 	ReturnType<typeof createConfig>
@@ -111,7 +115,7 @@ export function getWagmiConfig() {
 		const request = getCurrentRequest()
 		const cached = request && serverWagmiConfigs.get(request)
 		if (cached) return cached
-		const config = withOwnClients(getSharedWagmiConfig())
+		const config = createRequestConfig(getSharedWagmiConfig())
 		if (request) serverWagmiConfigs.set(request, config)
 		return config
 	}
@@ -125,16 +129,37 @@ function getSharedWagmiConfig() {
 }
 
 /**
- * A view of `config` whose `getClient` builds and memoizes its own viem clients
- * (as wagmi's `createConfig` does), leaving everything else shared.
+ * A view of `config` with its own state and its own memoized viem clients (as
+ * wagmi's `createConfig` does), leaving everything else shared. Its chain is
+ * always the deployment's: server reads go to one network, whichever chain the
+ * visitor's wallet was last on.
  */
-function withOwnClients(
+function createRequestConfig(
 	config: ReturnType<typeof createConfig>,
 ): ReturnType<typeof createConfig> {
 	const clients = new Map<number, ReturnType<typeof createClient>>()
 	const view = Object.create(config) as ReturnType<typeof createConfig>
+	type State = typeof config.state
+	const initialState: State = {
+		chainId: config.chains[0].id,
+		connections: new Map(),
+		current: null,
+		status: 'disconnected',
+	}
+	let state = initialState
+	Object.defineProperty(view, 'state', { get: () => state })
+	view.setState = ((value: State | ((state: State) => State)) => {
+		const next = typeof value === 'function' ? value(state) : value
+		// Like wagmi, fall back to the initial state when fields are missing.
+		const isComplete =
+			typeof next === 'object' &&
+			Object.keys(initialState).every((key) => key in next)
+		state = isComplete
+			? { ...next, chainId: initialState.chainId }
+			: initialState
+	}) as never
 	view.getClient = ((parameters: { chainId?: number | undefined } = {}) => {
-		const chainId = parameters.chainId ?? config.state.chainId
+		const chainId = parameters.chainId ?? state.chainId
 		const chain = config.chains.find((x) => x.id === chainId)
 		if (!chain) return config.getClient(parameters as never)
 		let client = clients.get(chain.id)
