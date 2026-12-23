@@ -8,6 +8,12 @@ import {
 const base = 'https://tempo.com/developers'
 
 describe('source URLs', () => {
+	it('bounds even same-origin paths before URL normalization', () => {
+		expect(resolveSourcePageUrl(base + '/'.repeat(9000), base)).toBeUndefined()
+		expect(
+			resolveSourcePageUrl(`${'a/../'.repeat(2000)}page`, base),
+		).toBeUndefined()
+	})
 	it('preserves the base prefix and fetches its index', () => {
 		const [source] = parseSources([{ id: 'tempo', base: `${base}/` }])
 		expect(source.base).toBe(base)
