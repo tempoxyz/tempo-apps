@@ -5,7 +5,10 @@ import { and, eq, or } from 'drizzle-orm'
 import { getRandom } from '@cloudflare/containers'
 import { createPublicClient, keccak256 } from 'viem'
 
-import { formatAbiSignature } from '#lib/abi-signatures.ts'
+import {
+	formatAbiSignature,
+	formatUnexpandedAbiSignature,
+} from '#lib/abi-signatures.ts'
 import {
 	getDb,
 	formatError,
@@ -658,6 +661,28 @@ legacyVerifyRoute.post('/vyper', async (context) => {
 						signatureType,
 					})
 					.onConflictDoNothing()
+
+				// A reused compilation may still link the unexpanded tuple form.
+				const unexpandedSignature = formatUnexpandedAbiSignature(
+					item.name,
+					item.inputs,
+				)
+				if (unexpandedSignature) {
+					await db
+						.delete(compiledContractsSignaturesTable)
+						.where(
+							and(
+								eq(
+									compiledContractsSignaturesTable.compilationId,
+									compilationId,
+								),
+								eq(
+									compiledContractsSignaturesTable.signatureHash32,
+									Hex.toBytes(keccak256(Hex.fromString(unexpandedSignature))),
+								),
+							),
+						)
+				}
 			}
 		}
 		// ast-grep-ignore-end

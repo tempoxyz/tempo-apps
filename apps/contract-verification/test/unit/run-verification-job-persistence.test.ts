@@ -360,6 +360,111 @@ describe('runVerificationJob – compiled_contracts_signatures persistence', () 
 		}
 	})
 
+	it('replaces unexpanded tuple signatures when a compilation is reused', async () => {
+		const db = drizzle(env.CONTRACTS_DB)
+		const entry = counterFixture.solcOutput.contracts['Counter.sol']?.Counter
+		if (!entry) throw new Error('fixture contract entry missing')
+
+		const pair = [{ type: 'address' }, { type: 'uint256' }]
+		const abi = [
+			{
+				type: 'function',
+				name: 'submit',
+				inputs: [{ type: 'tuple', components: pair }],
+			},
+			{
+				type: 'event',
+				name: 'Orders',
+				inputs: [{ type: 'tuple[]', components: pair }],
+			},
+			{ type: 'function', name: 'count', inputs: [] },
+		]
+		const verify = async (address: `0x${string}`) => {
+			const jobId = globalThis.crypto.randomUUID()
+			await insertJobRow(jobId)
+			await runVerificationJob(
+				env,
+				{ ...JOB_DEFAULTS, address, jobId },
+				{
+					...makeClientStub(),
+					...makeContainerStub({
+						...counterFixture.solcOutput,
+						contracts: { 'Counter.sol': { Counter: { ...entry, abi } } },
+					}),
+				},
+			)
+			expect((await getJobRow(jobId))?.errorCode).toBeNull()
+		}
+		const link = async (
+			compilationId: string,
+			signature: string,
+			signatureType: DB.SignatureType,
+		) => {
+			const signatureHash32 = Hex.toBytes(
+				Hash.keccak256(Hex.fromString(signature)),
+			)
+			await db
+				.insert(DB.signaturesTable)
+				.values({ signatureHash32, signature })
+				.onConflictDoNothing()
+			await db.insert(DB.compiledContractsSignaturesTable).values({
+				id: globalThis.crypto.randomUUID(),
+				compilationId,
+				signatureHash32,
+				signatureType,
+			})
+		}
+		const linked = async (compilationId: string) =>
+			(
+				await db
+					.select({ signature: DB.signaturesTable.signature })
+					.from(DB.compiledContractsSignaturesTable)
+					.innerJoin(
+						DB.signaturesTable,
+						eq(
+							DB.compiledContractsSignaturesTable.signatureHash32,
+							DB.signaturesTable.signatureHash32,
+						),
+					)
+					.where(
+						eq(
+							DB.compiledContractsSignaturesTable.compilationId,
+							compilationId,
+						),
+					)
+			)
+				.map((row) => row.signature)
+				.toSorted()
+
+		await verify(JOB_DEFAULTS.address)
+		const [compilation] = await db.select().from(DB.compiledContractsTable)
+		if (!compilation) throw new Error('compilation missing')
+		const otherId = globalThis.crypto.randomUUID()
+		await db.insert(DB.compiledContractsTable).values({
+			...compilation,
+			id: otherId,
+			version: 'other',
+		})
+
+		// Restore the rows as they were stored before tuples were expanded.
+		await db.delete(DB.compiledContractsSignaturesTable)
+		await link(compilation.id, 'submit(tuple)', 'function')
+		await link(compilation.id, 'Orders(tuple[])', 'event')
+		await link(compilation.id, 'unrelated(uint256)', 'error')
+		await link(otherId, 'submit(tuple)', 'function')
+
+		await verify('0x3333333333333333333333333333333333333333')
+
+		expect(await db.select().from(DB.verifiedContractsTable)).toHaveLength(2)
+		expect(await linked(compilation.id)).toEqual([
+			'Orders((address,uint256)[])',
+			'count()',
+			'submit((address,uint256))',
+			'unrelated(uint256)',
+		])
+		expect(await linked(otherId)).toEqual(['submit(tuple)'])
+	})
+
 	it('persists function, event, and error signatures from ABI', async () => {
 		const jobId = globalThis.crypto.randomUUID()
 		await insertJobRow(jobId)

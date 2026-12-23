@@ -189,6 +189,52 @@ describe('POST /verify/vyper', () => {
 			'set_value(uint256)',
 			'submit((address,uint256))',
 		])
+
+		// Restore the link stored before tuples were expanded, then verify another
+		// deployment that reuses the compilation.
+		const [compilation] = await db.select().from(DB.compiledContractsTable)
+		if (!compilation) throw new Error('compilation missing')
+		const unexpandedHash = Hex.toBytes(
+			Hash.keccak256(Hex.fromString('submit(tuple)')),
+		)
+		await db
+			.insert(DB.signaturesTable)
+			.values({ signatureHash32: unexpandedHash, signature: 'submit(tuple)' })
+		await db.insert(DB.compiledContractsSignaturesTable).values({
+			id: globalThis.crypto.randomUUID(),
+			compilationId: compilation.id,
+			signatureHash32: unexpandedHash,
+			signatureType: 'function',
+		})
+
+		const reuseResponse = await app.request(
+			'/verify/vyper',
+			{
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					address: '0x3333333333333333333333333333333333333333',
+					chain: chainId,
+					files: { 'vyper-contract.vy': '# @version ^0.3.10\n' },
+					contractPath: 'vyper-contract.vy',
+					contractName: 'VyperContract',
+					compilerVersion: '0.3.10',
+				}),
+			},
+			env,
+		)
+		expect(reuseResponse.status).toBe(200)
+		expect(await db.select().from(DB.compiledContractsTable)).toHaveLength(1)
+		expect(await db.select().from(DB.verifiedContractsTable)).toHaveLength(2)
+
+		const links = await db.select().from(DB.compiledContractsSignaturesTable)
+		expect(
+			links.map((row) => bytesToHex(row.signatureHash32)).toSorted(),
+		).toEqual(
+			['set_value(uint256)', 'submit((address,uint256))']
+				.map((signature) => Hash.keccak256(Hex.fromString(signature)))
+				.toSorted(),
+		)
 	})
 
 	it.each([
