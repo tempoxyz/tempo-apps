@@ -29,16 +29,17 @@ export function getExplorerRpcBackend(
 			...RPC_BACKENDS[environment as keyof typeof RPC_BACKENDS],
 			headers: {} as Record<string, string>,
 		}
-	// Nextfork takes a bare API key; the others take Orchestra credentials.
-	const bearer = environment === 'nextfork'
-	const format = bearer ? /^[A-Za-z0-9._~+/-]+=*$/ : /^[^:\s]+:[^\s]+$/
-	if (!auth || !format.test(auth))
+	// Nextfork's RPC takes a bare API key.
+	if (environment === 'nextfork' && auth && /^[A-Za-z0-9._~+/-]+=*$/.test(auth))
+		return {
+			...RPC_BACKENDS.nextfork,
+			headers: { Authorization: `Bearer ${auth}` },
+		}
+	if (!auth || !/^[^:\s]+:[^\s]+$/.test(auth))
 		throw new Error('RPC credentials are not configured')
 	return {
 		...RPC_BACKENDS[environment as keyof typeof RPC_BACKENDS],
-		headers: {
-			Authorization: bearer ? `Bearer ${auth}` : `Basic ${btoa(auth)}`,
-		},
+		headers: { Authorization: `Basic ${btoa(auth)}` },
 	}
 }
 
