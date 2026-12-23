@@ -4,9 +4,10 @@ import * as Hex from 'ox/Hex'
 import * as z from 'zod/mini'
 import { getBlock, getChainId, getTransaction } from 'wagmi/actions'
 import {
-	getIntegrationLabels,
-	type IntegrationLabels,
-} from '#lib/server/integration-labels'
+	empty,
+	getIntegrations,
+	type Integrations,
+} from '#lib/server/integrations'
 import { getAccountTag } from '#lib/account'
 import {
 	contractRegistry,
@@ -44,6 +45,11 @@ export type SearchResult =
 			type: 'block'
 			blockNumber: number
 	  }
+	| {
+			type: 'project'
+			name: string
+			displayName: string
+	  }
 
 export type SearchApiResponse = {
 	results: SearchResult[]
@@ -57,6 +63,7 @@ export type TransactionSearchResult = Extract<
 	{ type: 'transaction' }
 >
 export type BlockSearchResult = Extract<SearchResult, { type: 'block' }>
+export type ProjectSearchResult = Extract<SearchResult, { type: 'project' }>
 
 type IndexedToken = {
 	address: Address.Address
@@ -91,7 +98,7 @@ function mergeIndexedTokens(tokens: IndexedToken[]): IndexedToken[] {
 
 function buildAddressResult(
 	address: Address.Address,
-	labels: IntegrationLabels,
+	integrations: Integrations,
 ): AddressSearchResult {
 	const contractInfo = getContractInfo(address)
 	const accountTag = getAccountTag(address)
@@ -101,26 +108,46 @@ function buildAddressResult(
 		address,
 		isTip20: isTip20Address(address),
 		label:
-			accountTag?.label ?? labels[address.toLowerCase()] ?? contractInfo?.name,
+			accountTag?.label ??
+			integrations.contracts[address.toLowerCase()]?.label ??
+			contractInfo?.name,
 		description: contractInfo?.description,
 		category: contractInfo?.category,
 	}
 }
 
+export function searchProjects(
+	query: string,
+	integrations: Integrations,
+): ProjectSearchResult[] {
+	const normalizedQuery = query.toLowerCase()
+	if (normalizedQuery.length < 2) return []
+	return Object.entries(integrations.projects)
+		.filter(
+			([name, { displayName }]) =>
+				name.includes(normalizedQuery) ||
+				displayName.toLowerCase().includes(normalizedQuery),
+		)
+		.slice(0, 5)
+		.map(([name, { displayName }]) => ({ type: 'project', name, displayName }))
+}
+
 export function searchKnownContracts(
 	query: string,
-	labels: IntegrationLabels = {},
+	integrations: Integrations = empty,
 ): AddressSearchResult[] {
 	const normalizedQuery = query.toLowerCase()
 	if (normalizedQuery.length < 2) return []
 
-	const integrations = Object.entries(labels).map(([address, name]) => ({
-		address: address as Address.Address,
-		name,
-		category: '',
-		description: '',
-	}))
-	const matches = [...contractRegistry.values(), ...integrations].filter(
+	const registered = Object.entries(integrations.contracts).map(
+		([address, { label }]) => ({
+			address: address as Address.Address,
+			name: label,
+			category: '',
+			description: '',
+		}),
+	)
+	const matches = [...contractRegistry.values(), ...registered].filter(
 		(contract) => {
 			const address = contract.address.toLowerCase()
 			const name = contract.name.toLowerCase()
@@ -171,7 +198,7 @@ export function searchKnownContracts(
 		const key = address.toLowerCase()
 		if (addresses.has(key)) continue
 		addresses.add(key)
-		results.push(buildAddressResult(address, labels))
+		results.push(buildAddressResult(address, integrations))
 		if (results.length === 5) break
 	}
 
@@ -292,9 +319,9 @@ export const Route = createFileRoute('/api/search')({
 
 				const config = getWagmiConfig()
 				const chainId = getChainId(config)
-				const [verifiedTokens, labels] = await Promise.all([
+				const [verifiedTokens, integrations] = await Promise.all([
 					getVerifiedTokens(chainId),
-					getIntegrationLabels(),
+					getIntegrations(),
 				])
 				const results: SearchResult[] = []
 
@@ -319,7 +346,7 @@ export const Route = createFileRoute('/api/search')({
 
 				// address
 				if (Address.validate(query))
-					results.push(buildAddressResult(query, labels))
+					results.push(buildAddressResult(query, integrations))
 
 				const isHash = Hex.validate(query) && Hex.size(query) === 32
 
@@ -341,7 +368,10 @@ export const Route = createFileRoute('/api/search')({
 					results.push({ type: 'transaction', hash: query, timestamp })
 				} else {
 					if (!Address.validate(query))
-						results.push(...searchKnownContracts(query, labels))
+						results.push(
+							...searchProjects(query, integrations),
+							...searchKnownContracts(query, integrations),
+						)
 
 					// search for token matches (even if an address was found)
 					results.push(...searchTokens(query, verifiedTokens))

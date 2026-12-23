@@ -1,13 +1,13 @@
-import { ClientOnly, getRouteApi } from '@tanstack/react-router'
+import { ClientOnly, getRouteApi, Link } from '@tanstack/react-router'
 import type { Address } from 'ox'
 import { InfoCard } from '#comps/InfoCard'
 import { RelativeTime } from '#comps/RelativeTime'
 import { TokenIcon } from '#comps/TokenIcon'
 import type { AccountType } from '#lib/account'
 import { cx } from '#lib/css'
-import { useIntegrationLabel } from '#lib/use-integration-label'
 import { PriceFormatter } from '#lib/formatting'
 import { useCopy } from '#lib/hooks'
+import { sourceUrl, useIntegration } from '#lib/integrations'
 import CopyIcon from '~icons/lucide/copy'
 
 const Route = getRouteApi('/_layout/address/$address')
@@ -29,7 +29,7 @@ export function AccountCard(props: AccountCard.Props): React.JSX.Element {
 		virtualAddressParts,
 	} = props
 
-	const integrationLabel = useIntegrationLabel(address)
+	const integration = useIntegration(address)
 	const { copy, notifying } = useCopy()
 
 	const titleLabel = virtualAddressParts
@@ -95,15 +95,38 @@ export function AccountCard(props: AccountCard.Props): React.JSX.Element {
 							)}
 						</div>
 					</div>
-					{integrationLabel && (
+					{integration && (
 						<p className="label-14 text-primary wrap-anywhere max-w-[32ch] mb-1">
-							{integrationLabel}
+							{integration.label}
 						</p>
 					)}
 					<p className="font-mono copy-13 text-primary break-all leading-relaxed max-w-[32ch]">
 						{address}
 					</p>
 				</button>,
+				...(integration
+					? [
+							<div key="integration" className="flex flex-col gap-1">
+								<Link
+									to="/project/$name"
+									params={{ name: integration.project }}
+									className="text-accent hover:underline press-down"
+								>
+									Part of {integration.displayName} →
+								</Link>
+								{integration.source && (
+									<a
+										href={sourceUrl(integration.source)}
+										target="_blank"
+										rel="noopener noreferrer"
+										className="text-accent hover:underline wrap-anywhere"
+									>
+										{`Source: ${integration.source.repo.replace('https://github.com/', '')}@${integration.source.rev.slice(0, 7)}`}
+									</a>
+								)}
+							</div>,
+						]
+					: []),
 				...(virtualAddressParts
 					? [
 							{

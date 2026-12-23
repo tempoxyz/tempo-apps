@@ -1,4 +1,5 @@
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { Button, TextInput } from '@tempoxyz/ds'
 import { ArrowRight, Search } from '@tempoxyz/ds/icons'
 import * as Address from 'ox/Address'
@@ -15,6 +16,7 @@ import { normalizeSearchInput } from '#lib/tempo-address'
 import type {
 	AddressSearchResult,
 	BlockSearchResult,
+	ProjectSearchResult,
 	SearchApiResponse,
 	SearchResult,
 	TokenSearchResult,
@@ -42,6 +44,7 @@ function parseBlockInput(raw: string): string | null {
 function getSearchResultKey(result: SearchResult): string {
 	if (result.type === 'block') return `block-${result.blockNumber}`
 	if (result.type === 'transaction') return `tx-${result.hash.toLowerCase()}`
+	if (result.type === 'project') return `project-${result.name}`
 	return `${result.type}-${result.address.toLowerCase()}`
 }
 
@@ -63,6 +66,14 @@ function isPersistedSearchResult(value: unknown): value is SearchResult {
 		Hex.validate(result.hash) &&
 		Hex.size(result.hash) === 32 &&
 		(result.timestamp === undefined || typeof result.timestamp === 'number')
+	)
+		return true
+
+	if (
+		result.type === 'project' &&
+		typeof result.name === 'string' &&
+		/^[a-z][a-z0-9-]{0,38}$/.test(result.name) &&
+		typeof result.displayName === 'string'
 	)
 		return true
 
@@ -174,6 +185,7 @@ export function ExploreInput(props: ExploreInput.Props) {
 	const [hasFocus, setHasFocus] = React.useState(false)
 	const menuMounted = useMountAnim(showResults, resultsRef)
 	const resultsId = React.useId()
+	const navigate = useNavigate()
 
 	// prevents the menu from reopening when
 	// activating a menu item fills the input
@@ -224,6 +236,7 @@ export function ExploreInput(props: ExploreInput.Props) {
 		const tokens: TokenSearchResult[] = []
 		const addresses: AddressSearchResult[] = []
 		const blocks: BlockSearchResult[] = []
+		const projects: ProjectSearchResult[] = []
 
 		for (const suggestion of suggestions) {
 			if (suggestion.type === 'transaction')
@@ -234,12 +247,16 @@ export function ExploreInput(props: ExploreInput.Props) {
 			if (suggestion.type === 'token') tokens.push(suggestion)
 			else if (suggestion.type === 'address') addresses.push(suggestion)
 			else if (suggestion.type === 'block') blocks.push(suggestion)
+			else if (suggestion.type === 'project') projects.push(suggestion)
 		}
 
 		const groups: ExploreInput.SuggestionGroup[] = []
 
 		if (blocks.length > 0)
 			groups.push({ type: 'block', title: 'Blocks', items: blocks })
+
+		if (projects.length > 0)
+			groups.push({ type: 'project', title: 'Projects', items: projects })
 
 		if (addresses.length > 0)
 			groups.push({
@@ -401,8 +418,13 @@ export function ExploreInput(props: ExploreInput.Props) {
 				onActivate?.({ type: 'hash', value: result.hash })
 				return
 			}
+
+			if (result.type === 'project') {
+				onChange?.(result.name)
+				navigate({ to: '/project/$name', params: { name: result.name } })
+			}
 		},
-		[onChange, onActivate, rememberSearch, closeResults],
+		[onChange, onActivate, rememberSearch, closeResults, navigate],
 	)
 
 	return (
@@ -597,12 +619,7 @@ export function ExploreInput(props: ExploreInput.Props) {
 									</div>
 									{group.items.map((item) => {
 										const flatIndex = flatSuggestions.indexOf(item)
-										const key =
-											item.type === 'transaction'
-												? `tx-${item.hash}`
-												: item.type === 'block'
-													? `block-${item.blockNumber}`
-													: `${item.type}-${item.address}`
+										const key = getSearchResultKey(item)
 										return (
 											<ExploreInput.SuggestionItem
 												key={key}
@@ -646,7 +663,7 @@ export namespace ExploreInput {
 	}
 
 	export type SuggestionGroup = {
-		type: 'recent' | 'token' | 'address' | 'transaction' | 'block'
+		type: 'recent' | 'token' | 'address' | 'transaction' | 'block' | 'project'
 		title: string
 		items: SearchResult[]
 	}
@@ -682,6 +699,11 @@ export namespace ExploreInput {
 				{suggestion.type === 'block' && (
 					<span className="label-16 text-base-content tabular-nums">
 						#{suggestion.blockNumber}
+					</span>
+				)}
+				{suggestion.type === 'project' && (
+					<span className="label-16 text-base-content truncate">
+						{suggestion.displayName}
 					</span>
 				)}
 				{suggestion.type === 'token' && (

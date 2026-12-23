@@ -3,7 +3,7 @@ import type { Address } from 'ox'
 import { useAddressHighlight } from '#comps/AddressHighlight'
 import { Midcut } from '#comps/Midcut'
 import { cx } from '#lib/css'
-import { useIntegrationLabel } from '#lib/use-integration-label'
+import { useIntegration } from '#lib/integrations'
 
 export function AddressCell(props: {
 	address: Address.Address
@@ -12,7 +12,7 @@ export function AddressCell(props: {
 }) {
 	const { address, label, asLink = true } = props
 	const { isHighlighted, handlers } = useAddressHighlight(address)
-	const integrationLabel = useIntegrationLabel(address)
+	const integrationLabel = useIntegration(address)?.label
 	const content = integrationLabel ? (
 		<span className="block truncate font-sans">{integrationLabel}</span>
 	) : (

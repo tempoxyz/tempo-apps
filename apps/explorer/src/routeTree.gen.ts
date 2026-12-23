@@ -37,6 +37,7 @@ import { Route as LayoutDexIndexRouteImport } from './routes/_layout/dex/index'
 import { Route as LayoutEarnIndexRouteImport } from './routes/_layout/earn/index'
 import { Route as LayoutEarnVaultRouteImport } from './routes/_layout/earn/$vault'
 import { Route as LayoutPolicyIdRouteImport } from './routes/_layout/policy/$id'
+import { Route as LayoutProjectNameRouteImport } from './routes/_layout/project/$name'
 import { Route as LayoutReceiptHashRouteImport } from './routes/_layout/receipt/$hash'
 import { Route as LayoutTokenAddressRouteImport } from './routes/_layout/token/$address'
 import { Route as LayoutTxHashRouteImport } from './routes/_layout/tx/$hash'
@@ -195,6 +196,11 @@ const LayoutPolicyIdRoute = LayoutPolicyIdRouteImport.update({
   path: '/policy/$id',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutProjectNameRoute = LayoutProjectNameRouteImport.update({
+  id: '/project/$name',
+  path: '/project/$name',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutReceiptHashRoute = LayoutReceiptHashRouteImport.update({
   id: '/receipt/$hash',
   path: '/receipt/$hash',
@@ -318,6 +324,7 @@ export interface FileRoutesByFullPath {
   '/demo/tx': typeof LayoutDemoTxRoute
   '/earn/$vault': typeof LayoutEarnVaultRoute
   '/policy/$id': typeof LayoutPolicyIdRoute
+  '/project/$name': typeof LayoutProjectNameRoute
   '/receipt/$hash': typeof LayoutReceiptHashRoute
   '/token/$address': typeof LayoutTokenAddressRoute
   '/tx/$hash': typeof LayoutTxHashRoute
@@ -365,6 +372,7 @@ export interface FileRoutesByTo {
   '/demo/tx': typeof LayoutDemoTxRoute
   '/earn/$vault': typeof LayoutEarnVaultRoute
   '/policy/$id': typeof LayoutPolicyIdRoute
+  '/project/$name': typeof LayoutProjectNameRoute
   '/receipt/$hash': typeof LayoutReceiptHashRoute
   '/token/$address': typeof LayoutTokenAddressRoute
   '/tx/$hash': typeof LayoutTxHashRoute
@@ -414,6 +422,7 @@ export interface FileRoutesById {
   '/_layout/demo/tx': typeof LayoutDemoTxRoute
   '/_layout/earn/$vault': typeof LayoutEarnVaultRoute
   '/_layout/policy/$id': typeof LayoutPolicyIdRoute
+  '/_layout/project/$name': typeof LayoutProjectNameRoute
   '/_layout/receipt/$hash': typeof LayoutReceiptHashRoute
   '/_layout/token/$address': typeof LayoutTokenAddressRoute
   '/_layout/tx/$hash': typeof LayoutTxHashRoute
@@ -463,6 +472,7 @@ export interface FileRouteTypes {
     | '/demo/tx'
     | '/earn/$vault'
     | '/policy/$id'
+    | '/project/$name'
     | '/receipt/$hash'
     | '/token/$address'
     | '/tx/$hash'
@@ -510,6 +520,7 @@ export interface FileRouteTypes {
     | '/demo/tx'
     | '/earn/$vault'
     | '/policy/$id'
+    | '/project/$name'
     | '/receipt/$hash'
     | '/token/$address'
     | '/tx/$hash'
@@ -558,6 +569,7 @@ export interface FileRouteTypes {
     | '/_layout/demo/tx'
     | '/_layout/earn/$vault'
     | '/_layout/policy/$id'
+    | '/_layout/project/$name'
     | '/_layout/receipt/$hash'
     | '/_layout/token/$address'
     | '/_layout/tx/$hash'
@@ -801,6 +813,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutPolicyIdRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/project/$name': {
+      id: '/_layout/project/$name'
+      path: '/project/$name'
+      fullPath: '/project/$name'
+      preLoaderRoute: typeof LayoutProjectNameRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/receipt/$hash': {
       id: '/_layout/receipt/$hash'
       path: '/receipt/$hash'
@@ -947,6 +966,7 @@ interface LayoutRouteChildren {
   LayoutDemoTxRoute: typeof LayoutDemoTxRoute
   LayoutEarnVaultRoute: typeof LayoutEarnVaultRoute
   LayoutPolicyIdRoute: typeof LayoutPolicyIdRoute
+  LayoutProjectNameRoute: typeof LayoutProjectNameRoute
   LayoutReceiptHashRoute: typeof LayoutReceiptHashRoute
   LayoutTokenAddressRoute: typeof LayoutTokenAddressRoute
   LayoutTxHashRoute: typeof LayoutTxHashRoute
@@ -976,6 +996,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutDemoTxRoute: LayoutDemoTxRoute,
   LayoutEarnVaultRoute: LayoutEarnVaultRoute,
   LayoutPolicyIdRoute: LayoutPolicyIdRoute,
+  LayoutProjectNameRoute: LayoutProjectNameRoute,
   LayoutReceiptHashRoute: LayoutReceiptHashRoute,
   LayoutTokenAddressRoute: LayoutTokenAddressRoute,
   LayoutTxHashRoute: LayoutTxHashRoute,

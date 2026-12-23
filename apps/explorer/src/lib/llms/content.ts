@@ -143,6 +143,11 @@ export const docs = {
 			'Discovered TIP-20 tokens with symbol, name, currency, current supply, holders, and address.',
 		params: { page: 'Page number.' },
 	},
+	'/project/$name': {
+		title: 'Project',
+		description:
+			'`name` is a project in the Tempo integration registry. Lists its contracts on this network with label, address, and source link.',
+	},
 	'/dex/$from/$to': {
 		title: 'Stablecoin DEX route',
 		description:

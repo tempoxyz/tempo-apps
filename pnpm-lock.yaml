@@ -159,9 +159,6 @@ catalogs:
     esbuild:
       specifier: ^0.28.1
       version: 0.28.1
-    fflate:
-      specifier: 0.8.3
-      version: 0.8.3
     globals:
       specifier: ^17.4.0
       version: 17.4.0
@@ -225,9 +222,6 @@ catalogs:
     tidx.ts:
       specifier: ^0.1.2
       version: 0.1.2
-    toml:
-      specifier: 5.0.1
-      version: 5.0.1
     tw-animate-css:
       specifier: ^1.4.0
       version: 1.4.0
@@ -494,9 +488,6 @@ importers:
       cva:
         specifier: 'catalog:'
         version: 1.0.0-beta.4(typescript@6.0.3)
-      fflate:
-        specifier: 'catalog:'
-        version: 0.8.3
       hono:
         specifier: 'catalog:'
         version: 4.13.23
@@ -524,9 +515,6 @@ importers:
       tidx.ts:
         specifier: 'catalog:'
         version: 0.1.2(typescript@6.0.3)
-      toml:
-        specifier: 'catalog:'
-        version: 5.0.1
       viem:
         specifier: 0.0.0-pr-5325-621d5f9
         version: 0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.3)(utf-8-validate@5.0.10)(zod@4.6.7)
