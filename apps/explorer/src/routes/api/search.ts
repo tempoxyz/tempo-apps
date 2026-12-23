@@ -3,6 +3,11 @@ import * as Address from 'ox/Address'
 import * as Hex from 'ox/Hex'
 import * as z from 'zod/mini'
 import { getBlock, getChainId, getTransaction } from 'wagmi/actions'
+import {
+	empty,
+	getIntegrations,
+	type Integrations,
+} from '#lib/server/integrations'
 import { getAccountTag } from '#lib/account'
 import {
 	contractRegistry,
@@ -30,6 +35,7 @@ export type SearchResult =
 			label?: string
 			description?: string
 			category?: ContractInfo['category']
+			project?: string
 	  }
 	| {
 			type: 'transaction'
@@ -39,6 +45,11 @@ export type SearchResult =
 	| {
 			type: 'block'
 			blockNumber: number
+	  }
+	| {
+			type: 'project'
+			name: string
+			displayName: string
 	  }
 
 export type SearchApiResponse = {
@@ -53,6 +64,7 @@ export type TransactionSearchResult = Extract<
 	{ type: 'transaction' }
 >
 export type BlockSearchResult = Extract<SearchResult, { type: 'block' }>
+export type ProjectSearchResult = Extract<SearchResult, { type: 'project' }>
 
 type IndexedToken = {
 	address: Address.Address
@@ -85,37 +97,74 @@ function mergeIndexedTokens(tokens: IndexedToken[]): IndexedToken[] {
 	return [...tokensByAddress.values()]
 }
 
-function buildAddressResult(address: Address.Address): AddressSearchResult {
+function buildAddressResult(
+	address: Address.Address,
+	integrations: Integrations,
+): AddressSearchResult {
 	const contractInfo = getContractInfo(address)
 	const accountTag = getAccountTag(address)
+	const contract = integrations.contracts[address.toLowerCase()]
 
 	return {
 		type: 'address',
 		address,
 		isTip20: isTip20Address(address),
-		label: accountTag?.label ?? contractInfo?.name,
+		label: accountTag?.label ?? contract?.label ?? contractInfo?.name,
 		description: contractInfo?.description,
 		category: contractInfo?.category,
+		project: contract?.displayName,
 	}
 }
 
-export function searchKnownContracts(query: string): AddressSearchResult[] {
+export function searchProjects(
+	query: string,
+	integrations: Integrations,
+): ProjectSearchResult[] {
+	const normalizedQuery = query.toLowerCase()
+	if (normalizedQuery.length < 2) return []
+	const exact = ([name, { displayName }]: [string, { displayName: string }]) =>
+		name === normalizedQuery || displayName.toLowerCase() === normalizedQuery
+	return Object.entries(integrations.projects)
+		.filter(
+			([name, { displayName }]) =>
+				name.includes(normalizedQuery) ||
+				displayName.toLowerCase().includes(normalizedQuery),
+		)
+		.sort((a, b) => Number(exact(b)) - Number(exact(a)))
+		.slice(0, 5)
+		.map(([name, { displayName }]) => ({ type: 'project', name, displayName }))
+}
+
+export function searchKnownContracts(
+	query: string,
+	integrations: Integrations = empty,
+): AddressSearchResult[] {
 	const normalizedQuery = query.toLowerCase()
 	if (normalizedQuery.length < 2) return []
 
-	const matches = [...contractRegistry.values()].filter((contract) => {
-		const address = contract.address.toLowerCase()
-		const name = contract.name.toLowerCase()
-		const description = contract.description?.toLowerCase() ?? ''
-		const category = contract.category.toLowerCase()
+	const registered = Object.entries(integrations.contracts).map(
+		([address, { label, displayName }]) => ({
+			address: address as Address.Address,
+			name: `${displayName} ${label}`,
+			category: '',
+			description: '',
+		}),
+	)
+	const matches = [...contractRegistry.values(), ...registered].filter(
+		(contract) => {
+			const address = contract.address.toLowerCase()
+			const name = contract.name.toLowerCase()
+			const description = contract.description?.toLowerCase() ?? ''
+			const category = contract.category.toLowerCase()
 
-		return (
-			address.startsWith(normalizedQuery) ||
-			name.includes(normalizedQuery) ||
-			description.includes(normalizedQuery) ||
-			category.includes(normalizedQuery)
-		)
-	})
+			return (
+				address.startsWith(normalizedQuery) ||
+				name.includes(normalizedQuery) ||
+				description.includes(normalizedQuery) ||
+				category.includes(normalizedQuery)
+			)
+		},
+	)
 
 	matches.sort((a, b) => {
 		const aAddress = a.address.toLowerCase()
@@ -152,7 +201,7 @@ export function searchKnownContracts(query: string): AddressSearchResult[] {
 		const key = address.toLowerCase()
 		if (addresses.has(key)) continue
 		addresses.add(key)
-		results.push(buildAddressResult(address))
+		results.push(buildAddressResult(address, integrations))
 		if (results.length === 5) break
 	}
 
@@ -273,7 +322,10 @@ export const Route = createFileRoute('/api/search')({
 
 				const config = getWagmiConfig()
 				const chainId = getChainId(config)
-				const verifiedTokens = await getVerifiedTokens(chainId)
+				const [verifiedTokens, integrations] = await Promise.all([
+					getVerifiedTokens(chainId),
+					getIntegrations(),
+				])
 				const results: SearchResult[] = []
 
 				// block number (plain digits or #-prefixed)
@@ -296,7 +348,8 @@ export const Route = createFileRoute('/api/search')({
 				}
 
 				// address
-				if (Address.validate(query)) results.push(buildAddressResult(query))
+				if (Address.validate(query))
+					results.push(buildAddressResult(query, integrations))
 
 				const isHash = Hex.validate(query) && Hex.size(query) === 32
 
@@ -318,7 +371,10 @@ export const Route = createFileRoute('/api/search')({
 					results.push({ type: 'transaction', hash: query, timestamp })
 				} else {
 					if (!Address.validate(query))
-						results.push(...searchKnownContracts(query))
+						results.push(
+							...searchProjects(query, integrations),
+							...searchKnownContracts(query, integrations),
+						)
 
 					// search for token matches (even if an address was found)
 					results.push(...searchTokens(query, verifiedTokens))

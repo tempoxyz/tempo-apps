@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { searchKnownContracts, searchTokens } from '../src/routes/api/search.ts'
+
+vi.mock('cloudflare:workers', () => ({ waitUntil: vi.fn() }))
 
 describe('searchKnownContracts', () => {
 	it('ranks the V2 validator contract before the legacy V1 contract', () => {

@@ -22,6 +22,10 @@ type SearchMatch =
 			type: 'transaction'
 			hash: Hex.Hex
 	  }
+	| {
+			type: 'project'
+			name: string
+	  }
 
 function parseBlockInput(raw: string): string | null {
 	const trimmed = raw.trim()
@@ -75,6 +79,9 @@ function parseSearchMatch(result: unknown): SearchMatch | null {
 		}
 	}
 
+	if (value.type === 'project' && typeof value.name === 'string')
+		return { type: 'project', name: value.name }
+
 	return null
 }
 
@@ -106,6 +113,9 @@ function getRedirectForSearchMatch(result: SearchMatch) {
 			params: { hash: result.hash },
 		} as const
 	}
+
+	if (result.type === 'project')
+		return { to: '/project/$name', params: { name: result.name } } as const
 
 	if (result.type === 'token') {
 		return {

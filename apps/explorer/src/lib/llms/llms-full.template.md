@@ -43,6 +43,7 @@ Then route based on result type:
 - `address` → `/address/{address}`
 - `token` → `/address/{address}?tab=transfers`
 - `transaction` → `/tx/{hash}` or `/receipt/{hash}`
+- `project` → `/project/{name}`
 
 Or open `/search?q={input}`, which redirects to the single match.
 
