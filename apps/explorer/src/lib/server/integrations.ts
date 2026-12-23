@@ -109,26 +109,29 @@ async function loadIntegrations(): Promise<Record<Network, Integrations>> {
 }
 
 export const empty: Integrations = { projects: {}, contracts: {} }
-let snapshot: Record<Network, Integrations> = {
-	mainnet: empty,
-	moderato: empty,
-}
+let snapshot: Record<Network, Integrations> | undefined
+let pending: Promise<void> | undefined
 let refreshAt = 0
 
-/** The current network's registry, refreshed every 5 minutes and empty until the first load succeeds. */
+/**
+ * The current network's registry, refreshed in the background every 5 minutes.
+ * Callers share the first load and get an empty registry while it fails.
+ */
 export async function getIntegrations(): Promise<Integrations> {
 	const network = tempoNetworks[getTempoEnv()]
 	if (!network) return empty
 	if (Date.now() >= refreshAt) {
 		refreshAt = Date.now() + 30_000
-		try {
-			snapshot = await loadIntegrations()
-			refreshAt = Date.now() + 300_000
-		} catch (error) {
-			console.error('Failed to refresh integrations', error)
-		}
+		pending = loadIntegrations().then(
+			(loaded) => {
+				snapshot = loaded
+				refreshAt = Date.now() + 300_000
+			},
+			(error) => console.error('Failed to refresh integrations', error),
+		)
 	}
-	return snapshot[network]
+	if (!snapshot) await pending
+	return snapshot?.[network] ?? empty
 }
 
 export const fetchIntegrations = createServerFn({ method: 'GET' }).handler(() =>

@@ -82,7 +82,10 @@ function ProjectPage() {
 											<span key="label" className="truncate">
 												{label}
 											</span>,
-											<span key="address" className="font-mono text-accent">
+											<span
+												key="address"
+												className="font-mono text-accent w-full"
+											>
 												<Midcut value={address} prefix="0x" />
 											</span>,
 											source ? (
@@ -124,9 +127,7 @@ function ProjectPage() {
 								}
 								totalItems={contracts.length}
 								page={1}
-								itemsLabel="contracts"
-								itemsPerPage={contracts.length || 1}
-								pagination="simple"
+								pagination={null}
 							/>
 						),
 					},
