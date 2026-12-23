@@ -301,17 +301,6 @@ describe('buildSignaturesPayload', () => {
 		)
 	})
 
-	it('lists a signature repeated in the ABI once per type', () => {
-		const inputs = [{ type: 'address' }]
-		const result = buildSignaturesPayload([
-			{ type: 'event', name: 'Paused', inputs },
-			{ type: 'event', name: 'Paused', inputs },
-			{ type: 'error', name: 'Paused', inputs },
-		])
-		expect(result.event).toHaveLength(1)
-		expect(result.error).toHaveLength(1)
-	})
-
 	it('handles function with no inputs', () => {
 		const abi = [{ type: 'function', name: 'pause', inputs: [] }]
 		const result = buildSignaturesPayload(abi)

@@ -43,6 +43,7 @@ import {
 } from '#lib/bytecode-matching.ts'
 import type { AppEnv } from '#index.tsx'
 import type { ChainRegistry } from '#lib/chain-registry.ts'
+import { getCreationMatchStatus } from '#lib/creation-match-status.ts'
 import { getLogger } from '#lib/logger.ts'
 import { createRpcTransport } from '#lib/rpc.ts'
 import { restoreVerifiedRuntime } from '#lib/verified-runtime.ts'
@@ -384,9 +385,11 @@ verifyRoute
 				const runtimeMatch = existing?.runtimeMetadataMatch
 					? 'exact matches'
 					: 'match'
-				const creationMatch = existing?.creationMetadataMatch
-					? 'exact matches'
-					: 'match'
+				const creationMatchStatus = getCreationMatchStatus(existing)
+				const creationMatch =
+					creationMatchStatus === 'exact_match'
+						? 'exact matches'
+						: (creationMatchStatus ?? 'not matched')
 				return sourcifyError(
 					context,
 					409,
@@ -680,9 +683,7 @@ verifyRoute
 							const runtimeMatchStatus = v.runtimeMetadataMatch
 								? 'exact_match'
 								: 'match'
-							const creationMatchStatus = v.creationMatch
-								? 'exact_match'
-								: 'match'
+							const creationMatchStatus = getCreationMatchStatus(v)
 
 							// Sourcify-compatible response format for completed jobs
 							return context.json({
@@ -741,7 +742,7 @@ verifyRoute
 					const runtimeMatchStatus = v.runtimeMetadataMatch
 						? 'exact_match'
 						: 'match'
-					const creationMatchStatus = v.creationMatch ? 'exact_match' : 'match'
+					const creationMatchStatus = getCreationMatchStatus(v)
 
 					// Sourcify-compatible response format for completed jobs
 					return context.json({
@@ -797,6 +798,7 @@ function exactVerifications(
 				// SQLite takes the other selected verification fields from this minimum's row.
 				matchId: min(verifiedContractsTable.id),
 				runtimeMetadataMatch: verifiedContractsTable.runtimeMetadataMatch,
+				creationMatch: verifiedContractsTable.creationMatch,
 				creationMetadataMatch: verifiedContractsTable.creationMetadataMatch,
 				deployment: contractDeploymentsTable,
 			})

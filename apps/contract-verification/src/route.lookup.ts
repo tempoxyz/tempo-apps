@@ -7,16 +7,19 @@ import { Addresses } from 'viem/tempo'
 import {
 	codeTable,
 	sourcesTable,
+	signaturesTable,
 	nativeContractsTable,
 	verifiedContractsTable,
 	compiledContractsTable,
 	contractDeploymentsTable,
 	nativeContractRevisionsTable,
 	compiledContractsSourcesTable,
+	compiledContractsSignaturesTable,
 	nativeContractRevisionSourcesTable,
 } from '#database/schema.ts'
 import type { AppEnv } from '#index.tsx'
 import { formatAbiSignature } from '#lib/abi-signatures.ts'
+import { getCreationMatchStatus } from '#lib/creation-match-status.ts'
 import { getLogger } from '#lib/logger.ts'
 import { createRpcTransport } from '#lib/rpc.ts'
 import { staticChains } from '#wagmi.config.ts'
@@ -85,7 +88,6 @@ function buildSignaturesPayload(abi: unknown): SignaturesPayload {
 
 	if (!Array.isArray(abi)) return signatures
 
-	const seen = new Set<string>()
 	for (const item of abi) {
 		if (!isRecord(item) || typeof item.name !== 'string') continue
 		if (
@@ -97,10 +99,6 @@ function buildSignaturesPayload(abi: unknown): SignaturesPayload {
 		}
 
 		const signature = formatAbiSignature(item.name, item.inputs)
-		const key = `${item.type}:${signature}`
-		if (seen.has(key)) continue
-		seen.add(key)
-
 		const signatureHash32 = keccak256(Hex.fromString(signature))
 		const signatureHash4 = Hex.fromBytes(
 			Hex.toBytes(signatureHash32).slice(0, 4),
@@ -264,16 +262,12 @@ function buildVerifiedMinimalResponse(row: {
 			? 'exact_match'
 			: 'match'
 		: 'match'
-	const creationMatchStatus = row.creationMatch
-		? row.creationMetadataMatch
-			? 'exact_match'
-			: 'match'
-		: 'match'
+	const creationMatchStatus = getCreationMatchStatus(row)
 	const matchStatus =
 		runtimeMatchStatus === 'exact_match' ||
 		creationMatchStatus === 'exact_match'
 			? 'exact_match'
-			: runtimeMatchStatus || creationMatchStatus
+			: runtimeMatchStatus
 
 	return {
 		matchId: String(row.matchId),
@@ -809,9 +803,13 @@ lookupRoute
 			// If no fields requested, return minimal response
 			if (!fields && !omit) return context.json(minimalResponse)
 
+			// Creation code is compiler output until it is matched against the deployment, so its
+			// bytecode and artifacts are only returned for a creation match.
+			const creationMatchStatus = getCreationMatchStatus(row)
+
 			// Fetch bytecode from code table
 			const [creationCode, runtimeCode] = await Promise.all([
-				row.creationCodeHash
+				creationMatchStatus && row.creationCodeHash
 					? db
 							.select({ code: codeTable.code })
 							.from(codeTable)
@@ -843,6 +841,25 @@ lookupRoute
 					eq(compiledContractsSourcesTable.compilationId, row.compilationId),
 				)
 
+			// Fetch signatures
+			const signaturesResult = await db
+				.select({
+					signature: signaturesTable.signature,
+					signatureType: compiledContractsSignaturesTable.signatureType,
+					signatureHash32: signaturesTable.signatureHash32,
+				})
+				.from(compiledContractsSignaturesTable)
+				.innerJoin(
+					signaturesTable,
+					eq(
+						compiledContractsSignaturesTable.signatureHash32,
+						signaturesTable.signatureHash32,
+					),
+				)
+				.where(
+					eq(compiledContractsSignaturesTable.compilationId, row.compilationId),
+				)
+
 			const { sources, sourceIds } = buildSourcesPayload(
 				sourcesResult.map((source) => ({
 					path: source.path,
@@ -850,6 +867,38 @@ lookupRoute
 					sourceHash: source.sourceHash as ArrayBuffer,
 				})),
 			)
+
+			// Build signatures object (Sourcify format: grouped by type)
+			const signatures: {
+				function: Array<{
+					signature: string
+					signatureHash32: string
+					signatureHash4: string
+				}>
+				event: Array<{
+					signature: string
+					signatureHash32: string
+					signatureHash4: string
+				}>
+				error: Array<{
+					signature: string
+					signatureHash32: string
+					signatureHash4: string
+				}>
+			} = { function: [], event: [], error: [] }
+
+			for (const sig of signaturesResult) {
+				const hash32Bytes = new Uint8Array(sig.signatureHash32 as ArrayBuffer)
+				const signatureHash32 = Hex.fromBytes(hash32Bytes)
+				const signatureHash4 = Hex.fromBytes(hash32Bytes.slice(0, 4))
+				const type = sig.signatureType
+
+				signatures[type].push({
+					signature: sig.signature,
+					signatureHash32,
+					signatureHash4,
+				})
+			}
 
 			// Build full response for field filtering
 			const artifacts = JSON.parse(row.compilationArtifacts ?? '{}') as {
@@ -860,12 +909,8 @@ lookupRoute
 				metadata?: unknown
 			}
 
-			// Derive from the ABI because stored signature rows can predate tuple
-			// expansion.
-			const signatures = buildSignaturesPayload(artifacts.abi)
-
 			const creationCodeArtifacts = JSON.parse(
-				row.creationCodeArtifacts ?? '{}',
+				(creationMatchStatus && row.creationCodeArtifacts) || '{}',
 			) as {
 				sourceMap?: string
 				linkReferences?: unknown
@@ -919,7 +964,7 @@ lookupRoute
 							storageLayout: artifacts.storageLayout,
 							evm: {
 								bytecode: {
-									object: creationBytecodeData,
+									object: creationBytecodeData ?? undefined,
 									sourceMap: creationCodeArtifacts.sourceMap,
 									linkReferences: creationCodeArtifacts.linkReferences,
 								},
@@ -950,9 +995,7 @@ lookupRoute
 				runtimeMetadataMatch: row.runtimeMetadataMatch
 					? 'exact_match'
 					: 'match',
-				creationMetadataMatch: row.creationMetadataMatch
-					? 'exact_match'
-					: 'match',
+				creationMetadataMatch: creationMatchStatus,
 				abi: artifacts.abi ?? null,
 				userdoc: artifacts.userdoc ?? null,
 				devdoc: artifacts.devdoc ?? null,
