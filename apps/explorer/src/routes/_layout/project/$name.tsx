@@ -43,7 +43,7 @@ export const Route = createFileRoute('/_layout/project/$name')({
 })
 
 function ProjectPage(): React.JSX.Element {
-	const { displayName, repo, contracts } = Route.useLoaderData()
+	const { displayName, repos, contracts } = Route.useLoaderData()
 	const mode = useMediaQuery('(max-width: 799px)') ? 'stacked' : 'tabs'
 
 	const columns: DataGrid.Column[] = [
@@ -58,16 +58,21 @@ function ProjectPage(): React.JSX.Element {
 				<h1 className="text-[24px] sm:text-[32px] leading-tight tracking-[-0.02em] font-semibold text-primary">
 					{displayName}
 				</h1>
-				{repo && (
-					<a
-						href={repo}
-						target="_blank"
-						rel="noopener noreferrer"
-						className="-ml-[17px] sm:ml-0 inline-flex items-center gap-1.5 self-start rounded-full border border-card-border bg-card px-4 py-1 copy-13 text-secondary hover:text-primary press-down"
-					>
-						<Github className="size-3.5" />
-						{repo.replace('https://github.com/', '')}
-					</a>
+				{repos.length > 0 && (
+					<div className="-ml-[17px] sm:ml-0 flex flex-wrap gap-2 sm:justify-end">
+						{repos.map((repo) => (
+							<a
+								key={repo}
+								href={repo}
+								target="_blank"
+								rel="noopener noreferrer"
+								className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card px-4 py-1 copy-13 text-secondary hover:text-primary press-down"
+							>
+								<Github className="size-3.5" />
+								{repo.replace('https://github.com/', '')}
+							</a>
+						))}
+					</div>
 				)}
 			</div>
 			<Sections.Context.Provider value={{ mode }}>

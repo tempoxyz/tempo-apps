@@ -22,7 +22,7 @@ const registry = (entries: Record<string, unknown>, project = {}) => ({
 	projects: {
 		example: {
 			display_name: 'Example Protocol',
-			repo: source.repo,
+			repos: [source.repo],
 			networks: {
 				mainnet: entries,
 				moderato: { [oracle]: { label: 'Example Protocol' } },
@@ -47,7 +47,7 @@ describe('parseIntegrations', () => {
 		}
 		expect(parseIntegrations(registry(entries), 'mainnet')).toEqual({
 			projects: {
-				example: { displayName: 'Example Protocol', repo: source.repo },
+				example: { displayName: 'Example Protocol', repos: [source.repo] },
 			},
 			contracts: {
 				[pool]: { label: 'Pool', ...meta, source },
@@ -119,17 +119,19 @@ describe('parseIntegrations', () => {
 		})
 	})
 
-	it('drops a non-GitHub project repo and keeps the first project of a duplicate address', () => {
+	it('drops non-GitHub project repos and keeps the first project of a duplicate address', () => {
 		const data = registry(
 			{ [pool]: { label: 'Pool' } },
-			{ repo: 'https://example.com' },
+			{ repos: ['https://example.com', source.repo] },
 		)
 		data.projects = {
 			...data.projects,
 			other: { ...data.projects.example, display_name: 'Other' },
 		}
 		expect(parseIntegrations(data, 'mainnet')).toEqual({
-			projects: { example: { displayName: 'Example Protocol' } },
+			projects: {
+				example: { displayName: 'Example Protocol', repos: [source.repo] },
+			},
 			contracts: { [pool]: { label: 'Pool', ...meta } },
 		})
 	})
