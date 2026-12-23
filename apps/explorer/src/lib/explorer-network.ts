@@ -21,7 +21,7 @@ export function getActiveExplorerNetworkOption(tempoEnv: TempoEnv) {
 
 	return {
 		env: tempoEnv,
-		label: tempoEnv === 'nextfork' ? 'Nextfork' : 'Devnet',
+		label: 'Devnet',
 		dotClassName: 'bg-warning',
 	}
 }

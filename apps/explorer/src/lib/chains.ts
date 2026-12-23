@@ -36,12 +36,3 @@ export const connectedTempoDevnet =
 				rpcUrls: { default: { http: devnetChain.rpcUrls.default.http } },
 			}
 		: devnetChain
-
-export const tempoNextfork = tempoDevnet_.extend({
-	feeToken: '0x20c0000000000000000000000000000000000002',
-	rpcUrls: {
-		default: {
-			http: ['https://rpc-nextfork.devnet.tempoxyz.net'],
-		},
-	},
-})

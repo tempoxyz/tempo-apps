@@ -17,7 +17,6 @@ not a Tempo API key. Never use a `VITE_` variable for credentials.
 | `mainnet` | `explorer-mainnet` | `https://rpc.tempo.xyz` | `RPC_AUTH` for mainnet |
 | `testnet` | `explorer-testnet` | `https://rpc.testnet.tempo.xyz` | `RPC_AUTH` for Moderato |
 | `devnet` | `explorer-devnet` | `https://rpc.devnet.tempoxyz.net` | `RPC_AUTH` for devnet |
-| `nextfork` | `explorer-nextfork` | `https://rpc-nextfork.devnet.tempoxyz.net` | `RPC_AUTH` for nextfork |
 
 From `apps/explorer`, set the secrets interactively before deploying:
 
@@ -25,7 +24,6 @@ From `apps/explorer`, set the secrets interactively before deploying:
 pnpm exec wrangler secret put RPC_AUTH --env mainnet
 pnpm exec wrangler secret put RPC_AUTH --env testnet
 pnpm exec wrangler secret put RPC_AUTH --env devnet
-pnpm exec wrangler secret put RPC_AUTH --env nextfork
 ```
 
 Wrangler prompts for each value; do not put credentials in shell arguments,
@@ -40,8 +38,7 @@ verified.
 ## Request policy and rollout
 
 The Worker deployment selects the upstream. Callers cannot select a URL, network,
-or upstream credential; devnet and nextfork remain distinct despite sharing
-chain ID 31318. Missing or malformed credentials fail closed. The endpoint
+or upstream credential. Missing or malformed credentials fail closed. The endpoint
 allows reviewed reads and signed transaction broadcasts. Tracing and simulation
 use the bounded `/api/tx/trace` and `/api/simulate` routes instead. Node-managed signing, admin,
 faucet and unlisted methods are rejected, including in batches. Requests are

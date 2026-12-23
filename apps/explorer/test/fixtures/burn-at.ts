@@ -1,7 +1,7 @@
 import { mockLog, mockReceipt } from '#lib/demo'
 
 // Raw logs from the Nextfork burnAt smoke test at block 9193240.
-// https://4fdad959-explorer-nextfork.porto.workers.dev/receipt/0xb6cf465662b71c55b0b4f58dbb7fcc53f36009e1cbe51d9d02cdce0e69b0686a
+// Transaction 0xb6cf465662b71c55b0b4f58dbb7fcc53f36009e1cbe51d9d02cdce0e69b0686a
 export const burnAtToken = '0x20c000000000000000000000755e4433A3184Cc1' as const
 export const burnAtHolder =
 	'0xb903C774f530235D464004a2088511118afe77AD' as const

@@ -26,7 +26,7 @@ const overview: PortalOverview = {
 }
 
 test('explorer selects a network-specific portal image, with no fabricated counts', () => {
-	for (const network of ['mainnet', 'testnet', 'devnet', 'nextfork'] as const) {
+	for (const network of ['mainnet', 'testnet', 'devnet'] as const) {
 		const url = new URL(
 			buildZonePortalOgUrl('https://og.tempo.xyz', address, network),
 		)

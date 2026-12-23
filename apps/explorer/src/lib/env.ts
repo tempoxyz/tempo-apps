@@ -14,7 +14,7 @@ export const clientEnv = clientEnvSchema.parse({
 		.VITE_CONTRACT_VERIFICATION_API_BASE_URL,
 })
 
-export type TempoEnv = 'testnet' | 'mainnet' | 'devnet' | 'nextfork'
+export type TempoEnv = 'testnet' | 'mainnet' | 'devnet'
 
 export function inferTempoEnvFromHostname(
 	hostname: string | undefined,
@@ -31,15 +31,6 @@ export function inferTempoEnvFromHostname(
 		host === 'explore.tempo.xyz'
 	) {
 		return 'mainnet'
-	}
-
-	if (
-		host.includes('explorer-nextfork') ||
-		host.includes('explore.nextfork.') ||
-		host.includes('explore-nextfork.') ||
-		host.includes('nextfork.devnet.')
-	) {
-		return 'nextfork'
 	}
 
 	if (
@@ -63,9 +54,7 @@ export function inferTempoEnvFromHostname(
 }
 
 function normalizeTempoEnv(value: string | undefined): TempoEnv {
-	return value === 'mainnet' || value === 'devnet' || value === 'nextfork'
-		? value
-		: 'testnet'
+	return value === 'mainnet' || value === 'devnet' ? value : 'testnet'
 }
 
 function getRequestUrlIfAvailable(): URL | undefined {
