@@ -4,11 +4,10 @@ export const portalNetworks = {
 	mainnet: 'https://explore.tempo.xyz',
 	testnet: 'https://explore.testnet.tempo.xyz',
 	devnet: 'https://explore.devnet.tempo.xyz',
-	nextfork: 'https://explore.nextfork.devnet.tempo.xyz',
 } as const
 
 export const portalQuerySchema = z.object({
-	network: z.enum(['mainnet', 'testnet', 'devnet', 'nextfork']),
+	network: z.enum(['mainnet', 'testnet', 'devnet']),
 })
 export type PortalNetwork = z.infer<typeof portalQuerySchema>['network']
 

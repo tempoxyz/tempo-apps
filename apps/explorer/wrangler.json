@@ -177,64 +177,6 @@
 				}
 			}
 		},
-		"nextfork": {
-			"name": "explorer-nextfork",
-			"secrets": { "required": ["RPC_AUTH"] },
-			"routes": [
-				{
-					"custom_domain": true,
-					"pattern": "explore.nextfork.devnet.tempo.xyz"
-				}
-			],
-			"vars": {
-				"VITE_TEMPO_ENV": "nextfork",
-				"VITE_SENTRY_DSN": "https://0f252c4cc335811d53f9e996b8a3450a@o4510262603481088.ingest.us.sentry.io/4510858114564096",
-				"SENTRY_TRACES_SAMPLE_RATE": "0.5",
-				"VITE_SENTRY_TRACES_SAMPLE_RATE": "0.5",
-				"VITE_CONTRACT_VERIFICATION_API_BASE_URL": "https://contracts.tempo.xyz"
-			},
-			"version_metadata": {
-				"binding": "CF_VERSION_METADATA"
-			},
-			"workers_dev": true,
-			"browser": { "binding": "BROWSER" },
-			"ratelimits": [
-				{
-					"name": "REQUESTS_RATE_LIMITER",
-					"namespace_id": "5131",
-					"simple": { "limit": 100, "period": 10 }
-				},
-				{
-					"name": "SIMULATE_RATE_LIMITER",
-					"namespace_id": "5132",
-					"simple": { "limit": 30, "period": 10 }
-				},
-				{
-					"name": "ASN_RATE_LIMITER",
-					"namespace_id": "5133",
-					"simple": { "limit": 2000, "period": 10 }
-				},
-				{
-					"name": "GLOBAL_RATE_LIMITER",
-					"namespace_id": "5134",
-					"simple": { "limit": 10000, "period": 10 }
-				},
-				{
-					"name": "RECEIPT_PDF_RATE_LIMITER",
-					"namespace_id": "5135",
-					"simple": { "limit": 1, "period": 60 }
-				}
-			],
-			"observability": {
-				"enabled": true,
-				"logs": {
-					"persist": true,
-					"enabled": true,
-					"head_sampling_rate": 1,
-					"invocation_logs": true
-				}
-			}
-		},
 		"mainnet": {
 			"name": "explorer-mainnet",
 			"secrets": { "required": ["RPC_AUTH"] },

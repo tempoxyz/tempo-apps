@@ -101,7 +101,7 @@ export function buildZonePortalOgUrl(
 	network: string,
 ): string {
 	// Networks not supported by the shared renderer get a static address card.
-	if (!['mainnet', 'testnet', 'devnet', 'nextfork'].includes(network))
+	if (!['mainnet', 'testnet', 'devnet'].includes(network))
 		return buildAddressOgUrl(baseUrl, { address, accountType: 'contract' })
 	return `${baseUrl}/zone-portal/${address}?${new URLSearchParams({ network })}`
 }

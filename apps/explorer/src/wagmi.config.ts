@@ -4,12 +4,7 @@ import { createClient, createPublicClient, type Transport } from 'viem'
 import { tempoLocalnet } from 'viem/chains'
 import { tempoActions } from 'viem/tempo'
 import { loadBalance, rateLimit } from '@tempo/rpc-utils'
-import {
-	connectedTempoDevnet,
-	tempoMainnet,
-	tempoNextfork,
-	tempoTestnet,
-} from './lib/chains'
+import { connectedTempoDevnet, tempoMainnet, tempoTestnet } from './lib/chains'
 import { getApiUrl, getTempoEnv } from './lib/env'
 import { getExplorerRpcBackend } from './lib/server/network'
 import {
@@ -43,7 +38,6 @@ const chains = {
 	mainnet: tempoMainnet,
 	testnet: tempoTestnet,
 	devnet: connectedTempoDevnet,
-	nextfork: tempoNextfork,
 }
 
 export const getTempoChain = createIsomorphicFn()

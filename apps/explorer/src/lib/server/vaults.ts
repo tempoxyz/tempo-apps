@@ -409,7 +409,7 @@ export async function getVaults(chainId: number): Promise<VaultSnapshot> {
 	}
 }
 
-/** Devnet and nextfork share a chain ID, so keys name the network too. */
+/** Keys name the network as well as the chain ID. */
 function networkKey(chainId: number): string {
 	return `${getTempoEnv()}:${chainId}`
 }

@@ -63,11 +63,11 @@ describe('devnet backend overrides', () => {
 		devnetUrls.DEVNET_TIDX_URL = 'https://tidx-my-stack.devnet.tempoxyz.dev'
 		serverEnv.DEVNET_TIDX_AUTH = TIDX_AUTH
 
-		expect(getExplorerRpcBackend('nextfork', 'explorer:test')).toMatchObject({
-			chainId: 31318,
-			url: 'https://rpc-nextfork.devnet.tempoxyz.net',
+		expect(getExplorerRpcBackend('testnet', 'explorer:test')).toMatchObject({
+			chainId: 42431,
+			url: 'https://rpc.testnet.tempo.xyz',
 		})
-		for (const environment of ['nextfork', 'testnet', 'mainnet']) {
+		for (const environment of ['testnet', 'mainnet']) {
 			vi.stubEnv('VITE_TEMPO_ENV', environment)
 			expect(getChainBackend(31318, 'tidx')).toBeUndefined()
 		}
@@ -166,7 +166,7 @@ describe('resolveTempoApi', () => {
 					DEVNET_API_URL: 'https://api-pr-12.example.workers.dev',
 					TEMPO_API_KEY: 'prod-key',
 				},
-				'nextfork',
+				'testnet',
 			),
 		).toEqual({
 			url: 'https://api.tempo.xyz',

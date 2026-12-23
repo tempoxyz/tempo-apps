@@ -33,7 +33,7 @@ jobs:
       # finishes what a cancelled job started.
       fail-fast: false
       matrix:
-        env: [testnet, mainnet, devnet, nextfork]
+        env: [testnet, mainnet, devnet]
     uses: $/.github/workflows/deploy-broker.yml
     # Compiled into the client bundle; unset means no PostHog. Exported to the
     # build command only.
