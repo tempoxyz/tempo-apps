@@ -10,7 +10,12 @@ export type Integrations = {
 	projects: Record<string, { displayName: string; repo?: string | undefined }>
 	contracts: Record<
 		string,
-		{ label: string; project: string; source?: IntegrationSource | undefined }
+		{
+			label: string
+			project: string
+			displayName: string
+			source?: IntegrationSource | undefined
+		}
 	>
 }
 type Network = 'mainnet' | 'moderato'
@@ -43,7 +48,7 @@ const isBuiltIn = (address: Address.Address) =>
 	contractRegistry.has(address) ||
 	isZonePortalAddress(address)
 
-/** Valid projects and contracts of one network. Skips invalid entries and built-in addresses. */
+/** Valid projects and contracts of one network, with labels stripped of the project name. Skips invalid entries and built-in addresses. */
 export function parseIntegrations(
 	data: unknown,
 	network: Network,
@@ -66,8 +71,11 @@ export function parseIntegrations(
 				continue
 			const { repo: sourceRepo, rev, path } = record(source)
 			integrations.contracts[address] = {
-				label,
+				label: label.startsWith(`${displayName} `)
+					? label.slice(displayName.length + 1)
+					: label,
 				project: name,
+				displayName,
 				source:
 					is(pattern.repo, sourceRepo) &&
 					is(pattern.rev, rev) &&
@@ -108,21 +116,12 @@ async function loadIntegrations(): Promise<Record<Network, Integrations>> {
 	}
 }
 
-/** Drops a leading project name from a label shown next to the project tag. */
-export const shortLabel = (label: string, project?: string) =>
-	project && label.startsWith(`${project} `)
-		? label.slice(project.length + 1)
-		: label
-
 export const empty: Integrations = { projects: {}, contracts: {} }
 let snapshot: Record<Network, Integrations> | undefined
 let pending: Promise<void> | undefined
 let refreshAt = 0
 
-/**
- * The current network's registry, refreshed in the background every 5 minutes.
- * Callers share the first load and get an empty registry while it fails.
- */
+/** The current network's registry, refreshed every 5 minutes. Empty while loading fails. */
 export async function getIntegrations(): Promise<Integrations> {
 	const network = tempoNetworks[getTempoEnv()]
 	if (!network) return empty

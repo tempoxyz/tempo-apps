@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { Address } from 'ox'
 import { useAddressHighlight } from '#comps/AddressHighlight'
-import { ProjectTag } from '#comps/IntegrationLabel'
+import { ProjectTag } from '#comps/ProjectTag'
 import { Midcut } from '#comps/Midcut'
 import { cx } from '#lib/css'
 import { useIntegration } from '#lib/integrations'
@@ -48,7 +48,7 @@ export function AddressCell(props: {
 		</span>
 	)
 
-	if (!integration?.displayName) return cell
+	if (!integration) return cell
 	return (
 		<span className="flex w-full min-w-0 items-center gap-[6px]">
 			<ProjectTag

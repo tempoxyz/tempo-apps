@@ -7,7 +7,6 @@ import { Sections } from '#comps/Sections'
 import { useMediaQuery } from '#lib/hooks'
 import {
 	getProject,
-	shortLabel,
 	integrationsQueryOptions,
 	sourceUrl,
 } from '#lib/integrations'
@@ -42,8 +41,6 @@ export const Route = createFileRoute('/_layout/project/$name')({
 		}
 	},
 })
-
-const link = 'text-accent hover:underline press-down'
 
 function ProjectPage() {
 	const { displayName, repo, contracts } = Route.useLoaderData()
@@ -81,7 +78,7 @@ function ProjectPage() {
 							contracts.map(([address, { label, source }]) => {
 								const cells = [
 									<span key="label" className="truncate">
-										{shortLabel(label, displayName)}
+										{label}
 									</span>,
 									<span key="address" className="font-mono text-accent w-full">
 										<Midcut value={address} prefix="0x" />
@@ -92,7 +89,7 @@ function ProjectPage() {
 											href={sourceUrl(source)}
 											target="_blank"
 											rel="noopener noreferrer"
-											className={`${link} truncate`}
+											className="text-accent hover:underline press-down truncate"
 											title={source.path}
 										>
 											{source.path}

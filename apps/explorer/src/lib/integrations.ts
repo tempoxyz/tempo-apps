@@ -5,7 +5,6 @@ import {
 	fetchIntegrations,
 	type IntegrationSource,
 	type Integrations,
-	shortLabel,
 } from '#lib/server/integrations'
 
 export const integrationsQueryOptions = () =>
@@ -16,20 +15,10 @@ export const integrationsQueryOptions = () =>
 		retry: false,
 	})
 
-/** A registered contract with its project's display name. */
-export function useIntegration(address: string) {
-	const { projects, contracts } =
-		useQuery(integrationsQueryOptions()).data ?? empty
-	const contract = contracts[address.toLowerCase()]
-	const displayName = contract && projects[contract.project]?.displayName
-	return (
-		contract && {
-			...contract,
-			label: shortLabel(contract.label, displayName),
-			displayName,
-		}
-	)
-}
+export const useIntegration = (address: string) =>
+	(useQuery(integrationsQueryOptions()).data ?? empty).contracts[
+		address.toLowerCase()
+	]
 
 /** A project with its contracts sorted by label, or undefined when unknown. */
 export function getProject(
@@ -46,8 +35,6 @@ export function getProject(
 		}
 	)
 }
-
-export { shortLabel }
 
 export const sourceUrl = ({ repo, rev, path }: IntegrationSource) =>
 	`${repo}/blob/${rev}/${path}`

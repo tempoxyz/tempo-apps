@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { Address as AddressType } from 'ox'
 import { useAddressHighlight } from '#comps/AddressHighlight'
-import { ProjectTag } from '#comps/IntegrationLabel'
+import { ProjectTag } from '#comps/ProjectTag'
 import { Midcut } from '#comps/Midcut'
 import { cx } from '#lib/css'
 import { useIntegration } from '#lib/integrations'
@@ -20,7 +20,7 @@ export function Address(props: Address.Props) {
 	const integration = useIntegration(address)
 	const label = explicitLabel ?? integration?.label
 	const { isHighlighted, handlers } = useAddressHighlight(address)
-	const project = explicitLabel ? undefined : integration?.displayName
+	const tagged = !explicitLabel && integration
 	const link = (
 		<Link
 			to="/address/$address"
@@ -30,7 +30,7 @@ export function Address(props: Address.Props) {
 			preload="intent"
 			className={cx(
 				'text-accent press-down hover:underline font-mono inline-flex min-w-0',
-				align === 'end' && !project && 'w-full justify-end',
+				align === 'end' && !tagged && 'w-full justify-end',
 				isHighlighted && 'underline',
 				className,
 			)}
@@ -45,14 +45,14 @@ export function Address(props: Address.Props) {
 	)
 	return (
 		<>
-			{project && integration ? (
+			{tagged ? (
 				<span
 					className={cx(
 						'inline-flex min-w-0 items-center gap-[6px]',
 						align === 'end' && 'w-full justify-end',
 					)}
 				>
-					<ProjectTag name={integration.project} displayName={project} />
+					<ProjectTag name={tagged.project} displayName={tagged.displayName} />
 					{link}
 				</span>
 			) : (

@@ -7,7 +7,6 @@ import {
 	empty,
 	getIntegrations,
 	type Integrations,
-	shortLabel,
 } from '#lib/server/integrations'
 import { getAccountTag } from '#lib/account'
 import {
@@ -105,20 +104,15 @@ function buildAddressResult(
 	const contractInfo = getContractInfo(address)
 	const accountTag = getAccountTag(address)
 	const contract = integrations.contracts[address.toLowerCase()]
-	const project =
-		contract && integrations.projects[contract.project]?.displayName
 
 	return {
 		type: 'address',
 		address,
 		isTip20: isTip20Address(address),
-		label:
-			accountTag?.label ??
-			(contract && shortLabel(contract.label, project)) ??
-			contractInfo?.name,
+		label: accountTag?.label ?? contract?.label ?? contractInfo?.name,
 		description: contractInfo?.description,
 		category: contractInfo?.category,
-		project,
+		project: contract?.displayName,
 	}
 }
 
@@ -146,9 +140,9 @@ export function searchKnownContracts(
 	if (normalizedQuery.length < 2) return []
 
 	const registered = Object.entries(integrations.contracts).map(
-		([address, { label }]) => ({
+		([address, { label, displayName }]) => ({
 			address: address as Address.Address,
-			name: label,
+			name: `${displayName} ${label}`,
 			category: '',
 			description: '',
 		}),

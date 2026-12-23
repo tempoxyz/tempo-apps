@@ -5,10 +5,10 @@ import { ArrowRight, Search } from '@tempoxyz/ds/icons'
 import * as Address from 'ox/Address'
 import * as Hex from 'ox/Hex'
 import * as React from 'react'
-import { IntegrationLabel } from '#comps/IntegrationLabel'
 import { Midcut } from '#comps/Midcut'
 import { useMountAnim } from '#lib/animation'
 import { ProgressLine } from '#comps/ProgressLine'
+import { ProjectTag } from '#comps/ProjectTag'
 import { RelativeTime } from '#comps/RelativeTime'
 import { cx } from '#lib/css'
 import { isTip20Address } from '#lib/domain/tip20'
@@ -73,7 +73,6 @@ function isPersistedSearchResult(value: unknown): value is SearchResult {
 	if (
 		result.type === 'project' &&
 		typeof result.name === 'string' &&
-		/^[a-z][a-z0-9-]{0,38}$/.test(result.name) &&
 		typeof result.displayName === 'string'
 	)
 		return true
@@ -727,11 +726,14 @@ export namespace ExploreInput {
 						<div className="flex min-w-0 flex-1 flex-col overflow-hidden">
 							<div className="flex min-w-0 max-w-full items-center gap-[8px]">
 								{suggestion.label ? (
-									<IntegrationLabel
-										label={suggestion.label}
-										project={suggestion.project}
-										className="label-15 text-base-content"
-									/>
+									<>
+										{suggestion.project && (
+											<ProjectTag displayName={suggestion.project} />
+										)}
+										<span className="min-w-0 truncate label-15 text-base-content">
+											{suggestion.label}
+										</span>
+									</>
 								) : (
 									<span className="block min-w-0 flex-1 overflow-hidden copy-14 font-mono text-accent">
 										<Midcut value={suggestion.address} prefix="0x" />

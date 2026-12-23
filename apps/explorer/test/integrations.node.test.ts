@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getTempoEnv } from '#lib/env'
 import { getProject } from '#lib/integrations'
-import {
-	getIntegrations,
-	parseIntegrations,
-	shortLabel,
-} from '#lib/server/integrations'
+import { getIntegrations, parseIntegrations } from '#lib/server/integrations'
 import { searchKnownContracts, searchProjects } from '#routes/api/search'
 
 vi.mock('#lib/env', async (importOriginal) => ({
@@ -26,13 +22,15 @@ const registry = (entries: Record<string, unknown>, project = {}) => ({
 		example: {
 			display_name: 'Example Protocol',
 			repo: source.repo,
-			networks: { mainnet: entries, moderato: { [oracle]: { label: 'Test' } } },
+			networks: {
+				mainnet: entries,
+				moderato: { [oracle]: { label: 'Example Protocol' } },
+			},
 			...project,
 		},
 	},
 })
-const pools = (entry: object) =>
-	parseIntegrations(registry({ [pool]: entry }), 'mainnet').contracts[pool]
+const meta = { project: 'example', displayName: 'Example Protocol' }
 
 afterEach(() => {
 	vi.useRealTimers()
@@ -41,9 +39,9 @@ afterEach(() => {
 })
 
 describe('parseIntegrations', () => {
-	it('reads one network with its project', () => {
+	it('reads one network with its project and strips the project name from labels', () => {
 		const entries = {
-			[pool]: { label: 'Example Pool', source },
+			[pool]: { label: 'Example Protocol Pool', source },
 			[oracle]: { label: 'Example Oracle' },
 		}
 		expect(parseIntegrations(registry(entries), 'mainnet')).toEqual({
@@ -51,12 +49,12 @@ describe('parseIntegrations', () => {
 				example: { displayName: 'Example Protocol', repo: source.repo },
 			},
 			contracts: {
-				[pool]: { label: 'Example Pool', project: 'example', source },
-				[oracle]: { label: 'Example Oracle', project: 'example' },
+				[pool]: { label: 'Pool', ...meta, source },
+				[oracle]: { label: 'Example Oracle', ...meta },
 			},
 		})
 		expect(parseIntegrations(registry(entries), 'moderato').contracts).toEqual({
-			[oracle]: { label: 'Test', project: 'example' },
+			[oracle]: { label: 'Example Protocol', ...meta },
 		})
 	})
 
@@ -87,10 +85,10 @@ describe('parseIntegrations', () => {
 		['parent path', { path: '../../x' }],
 		['absolute path', { path: '/src/Pool.sol' }],
 	])('drops a source with %s', (_, change) => {
-		expect(pools({ label: 'Pool', source: { ...source, ...change } })).toEqual({
-			label: 'Pool',
-			project: 'example',
-		})
+		const entry = { label: 'Pool', source: { ...source, ...change } }
+		expect(
+			parseIntegrations(registry({ [pool]: entry }), 'mainnet').contracts[pool],
+		).toEqual({ label: 'Pool', ...meta })
 	})
 
 	it.each([
@@ -130,7 +128,7 @@ describe('parseIntegrations', () => {
 		}
 		expect(parseIntegrations(data, 'mainnet')).toEqual({
 			projects: { example: { displayName: 'Example Protocol' } },
-			contracts: { [pool]: { label: 'Pool', project: 'example' } },
+			contracts: { [pool]: { label: 'Pool', ...meta } },
 		})
 	})
 })
@@ -159,15 +157,6 @@ describe('lookups', () => {
 		).toEqual([oracle, pool])
 		for (const name of ['missing', 'constructor'])
 			expect(getProject(integrations, name)).toBeUndefined()
-	})
-})
-
-describe('shortLabel', () => {
-	it('drops a leading project name only', () => {
-		expect(shortLabel('Aave V4 Core Hub', 'Aave V4')).toBe('Core Hub')
-		expect(shortLabel('Core Hub', 'Aave V4')).toBe('Core Hub')
-		expect(shortLabel('Aave V4', 'Aave V4')).toBe('Aave V4')
-		expect(shortLabel('Aave V4 Core Hub')).toBe('Aave V4 Core Hub')
 	})
 })
 
