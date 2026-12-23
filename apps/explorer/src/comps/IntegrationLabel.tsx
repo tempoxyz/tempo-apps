@@ -1,5 +1,27 @@
+import { Link } from '@tanstack/react-router'
 import { Tag } from 'regen-ui'
 import { cx } from '#lib/css'
+
+/** A project tag, linking to the project page when `name` is set. */
+export function ProjectTag(props: ProjectTag.Props) {
+	const { name, displayName } = props
+	const tag = <Tag className="shrink-0">{displayName}</Tag>
+	if (!name) return tag
+	return (
+		<Link
+			to="/project/$name"
+			params={{ name }}
+			className="shrink-0 press-down"
+			title={`View ${displayName}`}
+		>
+			{tag}
+		</Link>
+	)
+}
+
+export declare namespace ProjectTag {
+	type Props = { name?: string | undefined; displayName: string }
+}
 
 /** A registry label with its project name shown as a tag. */
 export function IntegrationLabel(props: IntegrationLabel.Props) {
@@ -11,7 +33,7 @@ export function IntegrationLabel(props: IntegrationLabel.Props) {
 				className,
 			)}
 		>
-			{project && <Tag className="shrink-0">{project}</Tag>}
+			{project && <ProjectTag displayName={project} />}
 			<span className="truncate">{label}</span>
 		</span>
 	)

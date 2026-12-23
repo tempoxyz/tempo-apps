@@ -1,7 +1,7 @@
-import { ClientOnly, getRouteApi, Link } from '@tanstack/react-router'
+import { ClientOnly, getRouteApi } from '@tanstack/react-router'
 import type { Address } from 'ox'
-import { Tag } from 'regen-ui'
 import { InfoCard } from '#comps/InfoCard'
+import { ProjectTag } from '#comps/IntegrationLabel'
 import { RelativeTime } from '#comps/RelativeTime'
 import { TokenIcon } from '#comps/TokenIcon'
 import type { AccountType } from '#lib/account'
@@ -104,13 +104,12 @@ export function AccountCard(props: AccountCard.Props): React.JSX.Element {
 					? [
 							<div key="integration" className="flex flex-col gap-1">
 								<div className="flex items-center gap-[6px] label-14 text-primary">
-									<Link
-										to="/project/$name"
-										params={{ name: integration.project }}
-										className="shrink-0 press-down"
-									>
-										<Tag>{integration.displayName}</Tag>
-									</Link>
+									{integration.displayName && (
+										<ProjectTag
+											name={integration.project}
+											displayName={integration.displayName}
+										/>
+									)}
 									<span className="wrap-anywhere">{integration.label}</span>
 								</div>
 								{integration.source && (
