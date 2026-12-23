@@ -7,7 +7,7 @@ import { getTempoEnv, type TempoEnv } from '#lib/env'
 
 export type IntegrationSource = { repo: string; rev: string; path: string }
 export type Integrations = {
-	projects: Record<string, { displayName: string; repo?: string | undefined }>
+	projects: Record<string, { displayName: string; repos: string[] }>
 	contracts: Record<
 		string,
 		{
@@ -59,7 +59,7 @@ export function parseIntegrations(
 	const registry = record(data)
 	if (registry.version !== 1) return integrations
 	for (const [name, value] of Object.entries(record(registry.projects))) {
-		const { display_name: displayName, repo, networks } = record(value)
+		const { display_name: displayName, repos, networks } = record(value)
 		if (!is(pattern.name, name) || !is(pattern.label, displayName)) continue
 		const contracts = record(record(networks)[network])
 		for (const [address, entry] of Object.entries(contracts)) {
@@ -87,7 +87,9 @@ export function parseIntegrations(
 			}
 			integrations.projects[name] = {
 				displayName,
-				repo: is(pattern.repo, repo) ? repo : undefined,
+				repos: Array.isArray(repos)
+					? repos.filter((repo) => is(pattern.repo, repo)).slice(0, 8)
+					: [],
 			}
 		}
 	}
