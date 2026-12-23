@@ -122,12 +122,15 @@ export function searchProjects(
 ): ProjectSearchResult[] {
 	const normalizedQuery = query.toLowerCase()
 	if (normalizedQuery.length < 2) return []
+	const exact = ([name, { displayName }]: [string, { displayName: string }]) =>
+		name === normalizedQuery || displayName.toLowerCase() === normalizedQuery
 	return Object.entries(integrations.projects)
 		.filter(
 			([name, { displayName }]) =>
 				name.includes(normalizedQuery) ||
 				displayName.toLowerCase().includes(normalizedQuery),
 		)
+		.sort((a, b) => Number(exact(b)) - Number(exact(a)))
 		.slice(0, 5)
 		.map(([name, { displayName }]) => ({ type: 'project', name, displayName }))
 }

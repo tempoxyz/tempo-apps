@@ -29,7 +29,9 @@ const tempoNetworks: Partial<Record<TempoEnv, Network>> = {
 }
 const pattern = {
 	name: /^[a-z][a-z0-9-]{0,38}$/,
-	label: /^[A-Za-z0-9](?:[A-Za-z0-9 ._()&/+'-]{0,62}[A-Za-z0-9._()&/+'-])?$/,
+	// No `0x` prefix, so labels cannot pass for addresses in search.
+	label:
+		/^(?!0x)[A-Za-z0-9](?:[A-Za-z0-9 ._()&/+'-]{0,62}[A-Za-z0-9._()&/+'-])?$/i,
 	address: /^0x[0-9a-f]{40}$/,
 	repo: /^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/\w[\w.-]{0,99}$/,
 	rev: /^[0-9a-f]{40}$/,

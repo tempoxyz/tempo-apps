@@ -67,6 +67,7 @@ describe('parseIntegrations', () => {
 		['short address', { '0xabab': { label: 'Pool' } }],
 		['control character in label', { [pool]: { label: 'A\u202eB' } }],
 		['trailing space in label', { [pool]: { label: 'Pool ' } }],
+		['address-like label', { [pool]: { label: '0XabPool' } }],
 		['missing label', { [pool]: {} }],
 		[
 			'system contract',
