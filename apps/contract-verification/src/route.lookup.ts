@@ -18,6 +18,7 @@ import {
 	nativeContractRevisionSourcesTable,
 } from '#database/schema.ts'
 import type { AppEnv } from '#index.tsx'
+import { formatAbiSignature } from '#lib/abi-signatures.ts'
 import { getCreationMatchStatus } from '#lib/creation-match-status.ts'
 import { getLogger } from '#lib/logger.ts'
 import { createRpcTransport } from '#lib/rpc.ts'
@@ -78,23 +79,6 @@ function parseMatchCursor(matchId?: string): MatchCursor | null {
 	return { kind: 'verified', value }
 }
 
-function formatAbiParameterType(parameter: unknown): string | null {
-	if (!isRecord(parameter) || typeof parameter.type !== 'string') return null
-
-	if (parameter.type === 'tuple' || parameter.type.startsWith('tuple[')) {
-		const components = Array.isArray(parameter.components)
-			? parameter.components
-			: []
-		const componentTypes = components
-			.map((component) => formatAbiParameterType(component))
-			.filter((type): type is string => type !== null)
-		const suffix = parameter.type.slice('tuple'.length)
-		return `(${componentTypes.join(',')})${suffix}`
-	}
-
-	return parameter.type
-}
-
 function buildSignaturesPayload(abi: unknown): SignaturesPayload {
 	const signatures: SignaturesPayload = {
 		function: [],
@@ -114,12 +98,7 @@ function buildSignaturesPayload(abi: unknown): SignaturesPayload {
 			continue
 		}
 
-		const inputs = Array.isArray(item.inputs) ? item.inputs : []
-		const inputTypes = inputs
-			.map((input) => formatAbiParameterType(input))
-			.filter((type): type is string => type !== null)
-			.join(',')
-		const signature = `${item.name}(${inputTypes})`
+		const signature = formatAbiSignature(item.name, item.inputs)
 		const signatureHash32 = keccak256(Hex.fromString(signature))
 		const signatureHash4 = Hex.fromBytes(
 			Hex.toBytes(signatureHash32).slice(0, 4),
@@ -1236,9 +1215,4 @@ lookupAllChainContractsRoute.get('/:chainId', async (context) => {
 	}
 })
 
-export {
-	buildSignaturesPayload,
-	formatAbiParameterType,
-	lookupAllChainContractsRoute,
-	lookupRoute,
-}
+export { buildSignaturesPayload, lookupAllChainContractsRoute, lookupRoute }

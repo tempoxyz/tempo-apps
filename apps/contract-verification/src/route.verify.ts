@@ -1,12 +1,16 @@
 import { Hono } from 'hono'
 import * as z from 'zod/mini'
 import { Hex } from 'ox'
-import { and, eq, isNull, min, or } from 'drizzle-orm'
+import { and, eq, inArray, isNull, min, or } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 
 import { getRandom } from '@cloudflare/containers'
 import { createPublicClient, type http, keccak256 } from 'viem'
 
+import {
+	formatAbiSignature,
+	formatUnexpandedAbiSignature,
+} from '#lib/abi-signatures.ts'
 import {
 	getDb,
 	formatError,
@@ -1598,6 +1602,7 @@ async function runVerificationJob(
 			signatureHash32: Uint8Array
 			signatureType: SignatureType
 		}> = []
+		const unexpandedSignatureHashes: Uint8Array[] = []
 
 		for (const item of compiledContract.abi) {
 			let signatureType: SignatureType | null = null
@@ -1606,8 +1611,7 @@ async function runVerificationJob(
 			else if (item.type === 'error') signatureType = 'error'
 
 			if (signatureType && item.name) {
-				const inputTypes = (item.inputs ?? []).map((i) => i.type).join(',')
-				const signature = `${item.name}(${inputTypes})`
+				const signature = formatAbiSignature(item.name, item.inputs)
 				const signatureHash32 = Hex.toBytes(
 					keccak256(Hex.fromString(signature)),
 				)
@@ -1618,6 +1622,16 @@ async function runVerificationJob(
 					signatureHash32,
 					signatureType,
 				})
+
+				const unexpandedSignature = formatUnexpandedAbiSignature(
+					item.name,
+					item.inputs,
+				)
+				if (unexpandedSignature) {
+					unexpandedSignatureHashes.push(
+						Hex.toBytes(keccak256(Hex.fromString(unexpandedSignature))),
+					)
+				}
 			}
 		}
 
@@ -1641,6 +1655,25 @@ async function runVerificationJob(
 						.insert(compiledContractsSignaturesTable)
 						.values(signatureLinkRows.slice(i, i + BATCH_SIZE))
 						.onConflictDoNothing(),
+				)
+			}
+			// A reused compilation may still link signatures with unexpanded tuples.
+			for (let i = 0; i < unexpandedSignatureHashes.length; i += BATCH_SIZE) {
+				statements.push(
+					db
+						.delete(compiledContractsSignaturesTable)
+						.where(
+							and(
+								eq(
+									compiledContractsSignaturesTable.compilationId,
+									compilationId,
+								),
+								inArray(
+									compiledContractsSignaturesTable.signatureHash32,
+									unexpandedSignatureHashes.slice(i, i + BATCH_SIZE),
+								),
+							),
+						),
 				)
 			}
 			await db.batch(

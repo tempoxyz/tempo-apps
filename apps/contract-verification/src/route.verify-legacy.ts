@@ -6,6 +6,10 @@ import { getRandom } from '@cloudflare/containers'
 import { createPublicClient, keccak256 } from 'viem'
 
 import {
+	formatAbiSignature,
+	formatUnexpandedAbiSignature,
+} from '#lib/abi-signatures.ts'
+import {
 	getDb,
 	formatError,
 	sourcifyError,
@@ -638,8 +642,7 @@ legacyVerifyRoute.post('/vyper', async (context) => {
 			else if (item.type === 'error') signatureType = 'error'
 
 			if (signatureType && item.name) {
-				const inputTypes = (item.inputs ?? []).map((i) => i.type).join(',')
-				const signature = `${item.name}(${inputTypes})`
+				const signature = formatAbiSignature(item.name, item.inputs)
 				const signatureHash32 = Hex.toBytes(
 					keccak256(Hex.fromString(signature)),
 				)
@@ -658,6 +661,28 @@ legacyVerifyRoute.post('/vyper', async (context) => {
 						signatureType,
 					})
 					.onConflictDoNothing()
+
+				// A reused compilation may still link the unexpanded tuple form.
+				const unexpandedSignature = formatUnexpandedAbiSignature(
+					item.name,
+					item.inputs,
+				)
+				if (unexpandedSignature) {
+					await db
+						.delete(compiledContractsSignaturesTable)
+						.where(
+							and(
+								eq(
+									compiledContractsSignaturesTable.compilationId,
+									compilationId,
+								),
+								eq(
+									compiledContractsSignaturesTable.signatureHash32,
+									Hex.toBytes(keccak256(Hex.fromString(unexpandedSignature))),
+								),
+							),
+						)
+				}
 			}
 		}
 		// ast-grep-ignore-end

@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { Hash, Hex } from 'ox'
 
-import {
-	buildSignaturesPayload,
-	formatAbiParameterType,
-} from '#route.lookup.ts'
+import { formatAbiParameterType } from '#lib/abi-signatures.ts'
+import { buildSignaturesPayload } from '#route.lookup.ts'
 
 describe('formatAbiParameterType', () => {
 	it('returns primitive types unchanged', () => {
