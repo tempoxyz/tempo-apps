@@ -57,7 +57,7 @@ function ProjectPage() {
 
 	return (
 		<div className="flex flex-col gap-6 px-4 pt-8 sm:pt-20 pb-16 max-w-[1200px] mx-auto w-full">
-			<div className="flex flex-col gap-3 px-[17px] sm:flex-row sm:items-center sm:justify-between">
+			<div className="flex flex-col gap-3 pl-[17px] sm:flex-row sm:items-center sm:justify-between">
 				<h1 className="text-[24px] sm:text-[32px] leading-tight tracking-[-0.02em] font-semibold text-primary">
 					{displayName}
 				</h1>
@@ -66,7 +66,7 @@ function ProjectPage() {
 						href={repo}
 						target="_blank"
 						rel="noopener noreferrer"
-						className="inline-flex items-center gap-1.5 self-start rounded-full border border-card-border bg-card px-3 py-1 copy-13 text-secondary hover:text-primary press-down"
+						className="inline-flex items-center gap-1.5 self-start rounded-full border border-card-border bg-card px-4 py-1 copy-13 text-secondary hover:text-primary press-down"
 					>
 						<Github className="size-3.5" />
 						{repo.replace('https://github.com/', '')}
