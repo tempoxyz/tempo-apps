@@ -12,12 +12,16 @@ with an appropriate rate-limit preset. Store its `client_id:api_key` as the
 without a `Basic ` prefix or base64 encoding. This is an Orchestra credential,
 not a Tempo API key. Never use a `VITE_` variable for credentials.
 
+`nextfork` is the exception: its `RPC_AUTH` is the RPC endpoint's bare API key,
+without a client ID or a `Bearer ` prefix. The Worker sends it as
+`Authorization: Bearer <key>`.
+
 | Wrangler environment | Worker | Upstream | Secret |
 | --- | --- | --- | --- |
 | `mainnet` | `explorer-mainnet` | `https://rpc.tempo.xyz` | `RPC_AUTH` for mainnet |
 | `testnet` | `explorer-testnet` | `https://rpc.testnet.tempo.xyz` | `RPC_AUTH` for Moderato |
 | `devnet` | `explorer-devnet` | `https://rpc.devnet.tempoxyz.net` | `RPC_AUTH` for devnet |
-| `nextfork` | `explorer-nextfork` | `https://rpc-nextfork.devnet.tempoxyz.net` | `RPC_AUTH` for nextfork |
+| `nextfork` | `explorer-nextfork` | `https://rpc-nextfork.devnet.tempoxyz.net` | `RPC_AUTH` for nextfork (bare API key) |
 
 From `apps/explorer`, set the secrets interactively before deploying:
 

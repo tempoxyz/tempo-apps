@@ -19,7 +19,6 @@ describe('Explorer Orchestra routing', () => {
 		['mainnet', 4217, 'https://rpc.tempo.xyz'],
 		['testnet', 42431, 'https://rpc.testnet.tempo.xyz'],
 		['devnet', 31318, 'https://rpc.devnet.tempoxyz.net'],
-		['nextfork', 31318, 'https://rpc-nextfork.devnet.tempoxyz.net'],
 	])('selects %s independently of request host and chain ID', (environment, chainId, url) => {
 		expect(
 			getExplorerRpcBackend(environment, 'explorer:test-credential'),
@@ -28,6 +27,22 @@ describe('Explorer Orchestra routing', () => {
 			url,
 			headers: { Authorization: `Basic ${btoa('explorer:test-credential')}` },
 		})
+	})
+	it('sends the nextfork API key as a bearer token', () => {
+		expect(getExplorerRpcBackend('nextfork', 'test-api_key')).toEqual({
+			chainId: 31318,
+			url: 'https://rpc-nextfork.devnet.tempoxyz.net',
+			headers: { Authorization: 'Bearer test-api_key' },
+		})
+	})
+	it.each([
+		undefined,
+		'',
+		'client:key',
+		'Bearer key',
+		'key\r\nInjected: value',
+	])('fails closed for a malformed nextfork API key %s', (auth) => {
+		expect(() => getExplorerRpcBackend('nextfork', auth)).toThrow('credentials')
 	})
 	it.each([
 		undefined,
