@@ -57,7 +57,7 @@ function ProjectPage() {
 
 	return (
 		<div className="flex flex-col gap-6 px-4 pt-8 sm:pt-20 pb-16 max-w-[1200px] mx-auto w-full">
-			<div className="flex flex-col gap-3">
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 				<h1 className="text-[24px] sm:text-[32px] leading-tight tracking-[-0.02em] font-semibold text-primary">
 					{displayName}
 				</h1>
@@ -73,75 +73,62 @@ function ProjectPage() {
 					</a>
 				)}
 			</div>
-			<Sections
-				mode={mode}
-				sections={[
-					{
-						title: 'Contracts',
-						totalItems: contracts.length,
-						itemsLabel: 'contracts',
-						autoCollapse: false,
-						content: (
-							<DataGrid
-								columns={{ stacked: columns.slice(0, 1), tabs: columns }}
-								items={(gridMode) =>
-									contracts.map(([address, { label, source }]) => {
-										const cells = [
-											<span key="label" className="truncate">
-												{shortLabel(label, displayName)}
-											</span>,
-											<span
-												key="address"
-												className="font-mono text-accent w-full"
-											>
-												<Midcut value={address} prefix="0x" />
-											</span>,
-											source ? (
-												<a
-													key="source"
-													href={sourceUrl(source)}
-													target="_blank"
-													rel="noopener noreferrer"
-													className={`${link} truncate`}
-													title={source.path}
-												>
-													{source.path}
-												</a>
-											) : (
-												<span key="source" className="text-tertiary">
-													—
-												</span>
-											),
-										]
-										return {
-											key: address,
-											cells:
-												gridMode === 'stacked'
-													? [
-															<div
-																key="contract"
-																className="flex flex-col min-w-0 gap-1"
-															>
-																{cells}
-															</div>,
-														]
-													: cells,
-											link: {
-												href: `/address/${address}`,
-												title: `View ${label}`,
-											},
-										}
-									})
+			<Sections.Context.Provider value={{ mode }}>
+				<section className="w-full overflow-x-auto rounded-body border border-card-border bg-card font-sans">
+					<DataGrid
+						columns={{ stacked: columns.slice(0, 1), tabs: columns }}
+						items={(gridMode) =>
+							contracts.map(([address, { label, source }]) => {
+								const cells = [
+									<span key="label" className="truncate">
+										{shortLabel(label, displayName)}
+									</span>,
+									<span key="address" className="font-mono text-accent w-full">
+										<Midcut value={address} prefix="0x" />
+									</span>,
+									source ? (
+										<a
+											key="source"
+											href={sourceUrl(source)}
+											target="_blank"
+											rel="noopener noreferrer"
+											className={`${link} truncate`}
+											title={source.path}
+										>
+											{source.path}
+										</a>
+									) : (
+										<span key="source" className="text-tertiary">
+											—
+										</span>
+									),
+								]
+								return {
+									key: address,
+									cells:
+										gridMode === 'stacked'
+											? [
+													<div
+														key="contract"
+														className="flex flex-col min-w-0 gap-1"
+													>
+														{cells}
+													</div>,
+												]
+											: cells,
+									link: {
+										href: `/address/${address}`,
+										title: `View ${label}`,
+									},
 								}
-								totalItems={contracts.length}
-								page={1}
-								pagination={null}
-							/>
-						),
-					},
-				]}
-				activeSection={0}
-			/>
+							})
+						}
+						totalItems={contracts.length}
+						page={1}
+						pagination={null}
+					/>
+				</section>
+			</Sections.Context.Provider>
 		</div>
 	)
 }
