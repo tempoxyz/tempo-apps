@@ -393,6 +393,8 @@ export function toEnrichedTransaction(
 		includeKnownEvents: boolean
 		getTokenMetadata: (address: Address.Address) => Metadata | undefined
 		activities?: TransactionActivity[] | undefined
+		/** The address whose history this is. */
+		holder?: Address.Address | undefined
 		getPropAmmShape?: GetPropAmmShapeFn | undefined
 	},
 ): EnrichedTransaction {
@@ -421,6 +423,7 @@ export function toEnrichedTransaction(
 				{
 					transaction,
 					getTokenMetadata: options.getTokenMetadata,
+					holder: options.holder,
 					chainId: getTempoChain().id,
 					getPropAmmShape: options.getPropAmmShape,
 				},
@@ -543,6 +546,7 @@ export async function fetchAddressHistoryData(params: {
 			includeKnownEvents,
 			getTokenMetadata,
 			activities: activities[index],
+			holder: address,
 			getPropAmmShape: propAmmShapes[index],
 		}),
 	)

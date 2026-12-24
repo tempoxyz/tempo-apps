@@ -21,7 +21,7 @@ const path = token('pathUSD', '0x20c0000000000000000000000000000000000000')
 const prime = token('PRIME', '0x20c00000000000000000000058d0b8b2cfdb358c')
 
 const pool = (overrides: Partial<UniswapPool> = {}): UniswapPool => ({
-	key: '0x0b9a0ce880fd51829b650bf2bbacff62f10ffe274b2250b2c3cf1c5614aab427',
+	key: '0x0b9a0ce880fd51829b650bf2bbacff62f10ffe274b2250b2c3cf1c5614aab427', // gitleaks:allow -- Uniswap pool ID, not a credential.
 	manager: '0x33620f62c5b9b2086dd6b62f4a297a9f30347029',
 	base: prime,
 	quote: path,
