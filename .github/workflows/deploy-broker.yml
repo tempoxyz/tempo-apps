@@ -80,7 +80,7 @@ jobs:
 
     steps:
       - name: Secure runner
-        uses: tempoxyz/gh-actions/actions/secure-runner@ae362fbb5b5ff1100269c86935b781a09845144e # 2026-12-01T02-58-01Z-ae362fbb
+        uses: tempoxyz/gh-actions/actions/secure-runner@950044104088d130ec45d773d3fab41f9f0240b5 # 2026-12-24T10-00-34Z-95004410
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -216,7 +216,7 @@ jobs:
     if: needs.changes.outputs.relevant == 'true' && github.ref == 'refs/heads/main'
     # tempoxyz/docker-sts's publish-contract-verification names this exact
     # commit as its jobRef: move the policy first when bumping it.
-    uses: tempoxyz/gh-actions/.github/workflows/cloudflare-deploy-broker-build.yml@ae362fbb5b5ff1100269c86935b781a09845144e # 2026-12-01T02-58-01Z-ae362fbb
+    uses: tempoxyz/gh-actions/.github/workflows/cloudflare-deploy-broker-build.yml@950044104088d130ec45d773d3fab41f9f0240b5 # 2026-12-24T10-00-34Z-95004410
     secrets:
       build-environment: ${{ secrets.build-environment }}
     with:
@@ -242,10 +242,10 @@ jobs:
 
     steps:
       - name: Secure runner
-        uses: tempoxyz/gh-actions/actions/secure-runner@ae362fbb5b5ff1100269c86935b781a09845144e # 2026-12-01T02-58-01Z-ae362fbb
+        uses: tempoxyz/gh-actions/actions/secure-runner@950044104088d130ec45d773d3fab41f9f0240b5 # 2026-12-24T10-00-34Z-95004410
 
       - name: Deploy through the broker
-        uses: tempoxyz/gh-actions/actions/cloudflare-deploy-broker@ae362fbb5b5ff1100269c86935b781a09845144e # 2026-12-01T02-58-01Z-ae362fbb
+        uses: tempoxyz/gh-actions/actions/cloudflare-deploy-broker@950044104088d130ec45d773d3fab41f9f0240b5 # 2026-12-24T10-00-34Z-95004410
         with:
           deployment-id: ${{ inputs.worker || inputs.app }}
           artifact-id: ${{ needs.build.outputs.artifact-id }}
