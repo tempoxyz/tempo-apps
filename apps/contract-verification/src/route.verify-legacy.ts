@@ -261,6 +261,11 @@ legacyVerifyRoute.post('/vyper', async (context) => {
 
 		if (!compileResponse.ok) {
 			const errorText = await compileResponse.text()
+			if (compileResponse.status === 504)
+				return sourcifyError(context, 504, 'timeout', errorText)
+			// 503 means no container could compile (capacity), not a failed compilation.
+			if (compileResponse.status === 503)
+				return sourcifyError(context, 503, 'container_error', errorText)
 			return sourcifyError(context, 500, 'compilation_failed', errorText)
 		}
 

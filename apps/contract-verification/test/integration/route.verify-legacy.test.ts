@@ -479,4 +479,52 @@ describe('POST /verify/vyper', () => {
 		expect(await db.select().from(DB.compiledContractsTable)).toHaveLength(0)
 		expect(await db.select().from(DB.verifiedContractsTable)).toHaveLength(0)
 	})
+
+	it.each([
+		{ containerStatus: 500, status: 500, customCode: 'compilation_failed' },
+		{ containerStatus: 503, status: 503, customCode: 'container_error' },
+		{ containerStatus: 504, status: 504, customCode: 'timeout' },
+	])('reports a container $containerStatus as $customCode', async ({
+		containerStatus,
+		status,
+		customCode,
+	}) => {
+		mockCreatePublicClient.mockReturnValue({
+			getCode: async () => createVyperBytecode('6000'),
+		})
+		mockGetRandom.mockResolvedValue({
+			fetch: async () =>
+				new Response('container message', { status: containerStatus }),
+		})
+		const { legacyVerifyRoute } = await import('#route.verify-legacy.ts')
+		const app = new Hono<AppEnv>()
+		app.use(async (c, next) => {
+			c.set('chainRegistry', ChainRegistry.fromStatic(staticChains))
+			await next()
+		})
+		app.route('/verify', legacyVerifyRoute)
+
+		const response = await app.request(
+			'/verify/vyper',
+			{
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					address: '0x1111111111111111111111111111111111111111',
+					chain: staticChains[0].id,
+					files: { 'vault.vy': '# @version ^0.3.10' },
+					contractPath: 'vault.vy',
+					contractName: 'Vault',
+					compilerVersion: '0.3.10',
+				}),
+			},
+			env,
+		)
+
+		expect(response.status).toBe(status)
+		expect(await response.json()).toMatchObject({
+			customCode,
+			message: 'container message',
+		})
+	})
 })
