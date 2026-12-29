@@ -100,6 +100,31 @@ describe('runVerificationJob failure branches', () => {
 		expect(data.message).toContain('solc exited with code 1')
 	})
 
+	it('records container_error when container has no capacity', async () => {
+		const jobId = await createJob()
+
+		await runVerificationJob(
+			env,
+			{
+				jobId,
+				...counterFixture,
+			},
+			{
+				...validClientDeps,
+				getContainer: () => ({
+					fetch: async () =>
+						new Response('There is no Container instance available', {
+							status: 503,
+						}),
+				}),
+			},
+		)
+
+		const job = await getJob(jobId)
+		expect(job.completedAt).not.toBeNull()
+		expect(job.errorCode).toBe('container_error')
+	})
+
 	it('records contract_not_found_in_output when target contract is absent', async () => {
 		const jobId = await createJob()
 
