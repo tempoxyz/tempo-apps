@@ -1102,8 +1102,13 @@ async function runVerificationJob(
 				.update(verificationJobsTable)
 				.set({
 					completedAt: new Date().toISOString(),
+					// 503 means no container could compile (capacity), not a failed compilation.
 					errorCode:
-						compileResponse.status === 504 ? 'timeout' : 'compilation_failed',
+						compileResponse.status === 504
+							? 'timeout'
+							: compileResponse.status === 503
+								? 'container_error'
+								: 'compilation_failed',
 					errorData: JSON.stringify({ message: errorText }),
 					compilationTime: Date.now() - startTime,
 				})
