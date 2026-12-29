@@ -1,6 +1,7 @@
 import { cors } from 'hono/cors'
 import { showRoutes } from 'hono/dev'
 import { timeout } from 'hono/timeout'
+import { except } from 'hono/combine'
 import { env } from 'cloudflare:workers'
 import { honoLogger } from '@logtape/hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -118,7 +119,8 @@ app.use(
 		},
 	}),
 )
-app.use('*', timeout(30_000)) // 30 seconds default
+// Nested timeouts all run and the shortest wins, so the default skips the verify routes.
+app.use(except(['/verify/*', '/v2/verify/*'], timeout(30_000))) // 30 seconds default
 app.use('/verify/*', timeout(300_000)) // 5 minutes for legacy verify routes
 app.use('/v2/verify/*', timeout(300_000)) // 5 minutes for v2 verify routes
 app.use(prettyJSON())
