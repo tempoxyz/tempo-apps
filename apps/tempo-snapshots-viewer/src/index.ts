@@ -792,21 +792,23 @@ function getComponentTerminalObjectKey(
 	return `${dirPrefix}/${name}-${start}-${end}.tar.zst`
 }
 
+function cdnObjectUrl(key: string): string | null {
+	const segments = key.split('/')
+	if (segments.some((s) => !s || s === '.' || s === '..')) return null
+	return `${CDN_PUBLIC_URL}/${segments.map(encodeURIComponent).join('/')}`
+}
+
 async function isManifestLikelyComplete(
-	bucket: R2Bucket,
 	manifest: SnapshotManifest,
 	dirPrefix: string,
+	exists: (key: string) => Promise<boolean>,
 ): Promise<boolean> {
 	const terminalKeys = Object.entries(manifest.components)
 		.map(([name, comp]) => getComponentTerminalObjectKey(dirPrefix, name, comp))
 		.filter((key): key is string => key !== null)
-	const heads = await Promise.all(
-		terminalKeys.map((key) =>
-			withR2Retry(`checking manifest component ${key}`, () => bucket.head(key)),
-		),
-	)
+	const results = await Promise.all(terminalKeys.map(exists))
 
-	return heads.every(Boolean)
+	return results.every(Boolean)
 }
 
 function manifestToSnapshot(
@@ -879,7 +881,17 @@ async function loadModularSnapshot(
 			return null
 		}
 
-		if (!(await isManifestLikelyComplete(env.SNAPSHOTS, manifest, dirName))) {
+		const complete = await isManifestLikelyComplete(
+			manifest,
+			dirName,
+			async (key) =>
+				Boolean(
+					await withR2Retry(`checking manifest component ${key}`, () =>
+						env.SNAPSHOTS.head(key),
+					),
+				),
+		)
+		if (!complete) {
 			console.warn(`Skipping incomplete snapshot: ${manifestKey}`)
 			return null
 		}
@@ -896,13 +908,28 @@ async function loadCdnModularSnapshot(dir: string): Promise<Snapshot | null> {
 	const dirInfo = parseSnapshotDirInfo(dirName)
 	if (!dirInfo) return null
 	const manifestKey = `${dirName}/manifest.json`
+	const manifestUrl = cdnObjectUrl(manifestKey)
+	if (!manifestUrl) return null
 	try {
-		const res = await fetch(`${CDN_PUBLIC_URL}/${manifestKey}`)
+		const res = await fetch(manifestUrl)
 		if (!res.ok) return null
 		const manifest = parseSnapshotManifest(await res.json(), dirInfo.chainId)
-		return manifest
-			? manifestToSnapshot(CDN_PUBLIC_URL, dirName, manifest, manifestKey)
-			: null
+		if (!manifest) return null
+		const complete = await isManifestLikelyComplete(
+			manifest,
+			dirName,
+			async (key) => {
+				const url = cdnObjectUrl(key)
+				if (!url) return false
+				const head = await fetch(url, { method: 'HEAD' }).catch(() => null)
+				return Boolean(head?.ok)
+			},
+		)
+		if (!complete) {
+			console.warn(`Skipping incomplete CDN snapshot: ${manifestKey}`)
+			return null
+		}
+		return manifestToSnapshot(CDN_PUBLIC_URL, dirName, manifest, manifestKey)
 	} catch {
 		return null
 	}
@@ -1197,22 +1224,13 @@ function stripSnapshotHistoryInternals(snapshots: Snapshot[]): Snapshot[] {
 	return snapshots.map(({ rawManifest, ...rest }) => rest)
 }
 
-async function getSnapshotHistoryPage(
-	env: Env,
+async function loadHistoryPage(
+	dirs: string[],
 	chainId: string,
 	beforeBlock: number,
 	limit: number,
+	loader: (dir: string) => Promise<Snapshot | null>,
 ): Promise<{ snapshots: Snapshot[]; hasMore: boolean }> {
-	const cdnPrefix = CDN_NETWORK_PREFIXES[chainId]
-	const cdnDirs = cdnPrefix
-		? (await listCdnSnapshotDirs(cdnPrefix)).filter(
-				(dir) => parseSnapshotDirInfo(dir)?.chainId === chainId,
-			)
-		: []
-	const useCdn = cdnDirs.length > 0
-	const dirs = useCdn
-		? cdnDirs
-		: await listSnapshotDirs(env.SNAPSHOTS, `tempo-${chainId}-`)
 	const candidates = dirs
 		.map(parseSnapshotDirInfo)
 		.filter(
@@ -1225,8 +1243,7 @@ async function getSnapshotHistoryPage(
 	const results = await mapWithConcurrency(
 		selected.map((info) => info.dir),
 		SNAPSHOT_FETCH_CONCURRENCY,
-		(dir) =>
-			useCdn ? loadCdnModularSnapshot(dir) : loadModularSnapshot(env, dir),
+		loader,
 	)
 
 	return {
@@ -1235,6 +1252,35 @@ async function getSnapshotHistoryPage(
 		),
 		hasMore: candidates.length > selected.length,
 	}
+}
+
+async function getSnapshotHistoryPage(
+	env: Env,
+	chainId: string,
+	beforeBlock: number,
+	limit: number,
+): Promise<{ snapshots: Snapshot[]; hasMore: boolean }> {
+	const cdnPrefix = CDN_NETWORK_PREFIXES[chainId]
+	if (cdnPrefix) {
+		const cdnDirs = (await listCdnSnapshotDirs(cdnPrefix)).filter(
+			(dir) => parseSnapshotDirInfo(dir)?.chainId === chainId,
+		)
+		if (cdnDirs.length > 0) {
+			const cdnPage = await loadHistoryPage(
+				cdnDirs,
+				chainId,
+				beforeBlock,
+				limit,
+				loadCdnModularSnapshot,
+			)
+			if (cdnPage.snapshots.length > 0) return cdnPage
+		}
+	}
+
+	const r2Dirs = await listSnapshotDirs(env.SNAPSHOTS, `tempo-${chainId}-`)
+	return loadHistoryPage(r2Dirs, chainId, beforeBlock, limit, (dir) =>
+		loadModularSnapshot(env, dir),
+	)
 }
 
 async function handleSnapshotHistory(

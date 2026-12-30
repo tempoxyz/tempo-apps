@@ -599,6 +599,93 @@ describe('CDN-backed networks', () => {
 		])
 	})
 
+	it('skips incomplete CDN snapshots missing terminal archives and falls back to R2', async () => {
+		const bucket = new FakeBucket()
+		addModularSnapshot(bucket, 'tempo-42431-50-1699999999', {
+			chain_id: 42431,
+			block: 50,
+			timestamp: 1699999999,
+		})
+		const cdnDir = 'moderato/tempo-42431-200-1700000200'
+		mockCdnFetch({
+			'moderato/index.json': JSON.stringify({
+				version: 1,
+				snapshots: [cdnDir],
+			}),
+			[`${cdnDir}/manifest.json`]: JSON.stringify({
+				chain_id: 42431,
+				block: 200,
+				timestamp: 1700000200,
+				storage_version: 2,
+				components: { state: { file: `${cdnDir}/state.tar.zst`, size: 10 } },
+			}),
+			// state.tar.zst omitted so HEAD fails completeness check
+		})
+
+		const api = await (await request(bucket, '/api/snapshots')).json()
+
+		expect(api).toMatchObject([
+			{
+				chainId: '42431',
+				block: 50,
+				manifestUrl: `${R2_PUBLIC_URL}/tempo-42431-50-1699999999/manifest.json`,
+			},
+		])
+	})
+
+	it('falls back to R2 history when CDN has no older or loadable snapshots', async () => {
+		const bucket = new FakeBucket()
+		addModularSnapshot(bucket, 'tempo-42431-50-1699999999', {
+			chain_id: 42431,
+			block: 50,
+			timestamp: 1699999999,
+		})
+		const cdnDir = 'moderato/tempo-42431-200-1700000200'
+		mockCdnFetch({
+			'moderato/index.json': JSON.stringify({
+				version: 1,
+				snapshots: [cdnDir],
+			}),
+			[`${cdnDir}/manifest.json`]: JSON.stringify({
+				chain_id: 42431,
+				block: 200,
+				timestamp: 1700000200,
+				storage_version: 2,
+				components: { state: { file: `${cdnDir}/state.tar.zst`, size: 10 } },
+			}),
+		})
+
+		const olderRes = await request(
+			bucket,
+			'/api/snapshots/history?chainId=42431&beforeBlock=100&limit=5',
+		)
+		const olderBody = (await olderRes.json()) as {
+			snapshots: { block: number; manifestUrl: string }[]
+			hasMore: boolean
+		}
+		expect(olderBody.snapshots).toEqual([
+			expect.objectContaining({
+				block: 50,
+				manifestUrl: `${R2_PUBLIC_URL}/tempo-42431-50-1699999999/manifest.json`,
+			}),
+		])
+
+		const brokenRes = await request(
+			bucket,
+			'/api/snapshots/history?chainId=42431&beforeBlock=250&limit=5',
+		)
+		const brokenBody = (await brokenRes.json()) as {
+			snapshots: { block: number; manifestUrl: string }[]
+			hasMore: boolean
+		}
+		expect(brokenBody.snapshots).toEqual([
+			expect.objectContaining({
+				block: 50,
+				manifestUrl: `${R2_PUBLIC_URL}/tempo-42431-50-1699999999/manifest.json`,
+			}),
+		])
+	})
+
 	it('falls back to R2 when CDN listing fails', async () => {
 		const bucket = new FakeBucket()
 		addModularSnapshot(bucket, 'tempo-42431-50-1699999999', {
