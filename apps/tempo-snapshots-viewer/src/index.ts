@@ -507,7 +507,10 @@ async function listCdnSnapshotDirs(prefix: string): Promise<string[]> {
 		if (!res.ok) return []
 		const data = (await res.json()) as { snapshots?: unknown }
 		return Array.isArray(data?.snapshots)
-			? data.snapshots.filter((s): s is string => typeof s === 'string')
+			? data.snapshots.filter(
+					(s): s is string =>
+						typeof s === 'string' && s.startsWith(`${prefix}/`),
+				)
 			: []
 	} catch {
 		return []
@@ -530,8 +533,11 @@ async function serveManifest(
 		return error(404, 'Manifest not found')
 	}
 
-	if (latest.manifestUrl?.startsWith(`${CDN_PUBLIC_URL}/`)) {
-		const res = await fetch(latest.manifestUrl).catch(() => null)
+	const cdnPrefix = CDN_NETWORK_PREFIXES[chainId]
+	if (cdnPrefix && latest.manifestKey.startsWith(`${cdnPrefix}/`)) {
+		const manifestUrl = cdnObjectUrl(latest.manifestKey)
+		if (!manifestUrl) return error(404, 'Manifest not found')
+		const res = await fetch(manifestUrl).catch(() => null)
 		if (!res) return error(502, 'Upstream snapshot CDN unavailable')
 		if (!res.ok) {
 			return res.status === 404 || res.status === 403
@@ -1224,36 +1230,6 @@ function stripSnapshotHistoryInternals(snapshots: Snapshot[]): Snapshot[] {
 	return snapshots.map(({ rawManifest, ...rest }) => rest)
 }
 
-async function loadHistoryPage(
-	dirs: string[],
-	chainId: string,
-	beforeBlock: number,
-	limit: number,
-	loader: (dir: string) => Promise<Snapshot | null>,
-): Promise<{ snapshots: Snapshot[]; hasMore: boolean }> {
-	const candidates = dirs
-		.map(parseSnapshotDirInfo)
-		.filter(
-			(info): info is SnapshotDirInfo =>
-				info !== null && info.chainId === chainId && info.block < beforeBlock,
-		)
-		.sort(compareSnapshotInfoDesc)
-
-	const selected = candidates.slice(0, limit)
-	const results = await mapWithConcurrency(
-		selected.map((info) => info.dir),
-		SNAPSHOT_FETCH_CONCURRENCY,
-		loader,
-	)
-
-	return {
-		snapshots: sortSnapshotsByTimestampDesc(
-			results.filter((snapshot): snapshot is Snapshot => snapshot !== null),
-		),
-		hasMore: candidates.length > selected.length,
-	}
-}
-
 async function getSnapshotHistoryPage(
 	env: Env,
 	chainId: string,
@@ -1261,26 +1237,50 @@ async function getSnapshotHistoryPage(
 	limit: number,
 ): Promise<{ snapshots: Snapshot[]; hasMore: boolean }> {
 	const cdnPrefix = CDN_NETWORK_PREFIXES[chainId]
-	if (cdnPrefix) {
-		const cdnDirs = (await listCdnSnapshotDirs(cdnPrefix)).filter(
-			(dir) => parseSnapshotDirInfo(dir)?.chainId === chainId,
+	const [cdnDirs, r2Dirs] = await Promise.all([
+		cdnPrefix ? listCdnSnapshotDirs(cdnPrefix) : Promise.resolve([]),
+		listSnapshotDirs(env.SNAPSHOTS, `tempo-${chainId}-`),
+	])
+
+	const candidates = [
+		...cdnDirs.map((dir) => ({ dir, cdn: true })),
+		...r2Dirs.map((dir) => ({ dir, cdn: false })),
+	]
+		.map(({ dir, cdn }) => {
+			const info = parseSnapshotDirInfo(dir)
+			return info && info.chainId === chainId && info.block < beforeBlock
+				? { ...info, cdn }
+				: null
+		})
+		.filter((c): c is SnapshotDirInfo & { cdn: boolean } => c !== null)
+		.sort(
+			(a, b) => compareSnapshotInfoDesc(a, b) || Number(b.cdn) - Number(a.cdn),
 		)
-		if (cdnDirs.length > 0) {
-			const cdnPage = await loadHistoryPage(
-				cdnDirs,
-				chainId,
-				beforeBlock,
-				limit,
-				loadCdnModularSnapshot,
-			)
-			if (cdnPage.snapshots.length > 0) return cdnPage
+
+	const snapshots: Snapshot[] = []
+	const seenBlocks = new Set<number>()
+	let cursor = 0
+	while (cursor < candidates.length && snapshots.length < limit) {
+		const batch = candidates.slice(cursor, cursor + (limit - snapshots.length))
+		cursor += batch.length
+		const loaded = await mapWithConcurrency(
+			batch,
+			SNAPSHOT_FETCH_CONCURRENCY,
+			(c) =>
+				c.cdn ? loadCdnModularSnapshot(c.dir) : loadModularSnapshot(env, c.dir),
+		)
+		for (const s of loaded) {
+			if (s && !seenBlocks.has(s.block)) {
+				seenBlocks.add(s.block)
+				snapshots.push(s)
+			}
 		}
 	}
 
-	const r2Dirs = await listSnapshotDirs(env.SNAPSHOTS, `tempo-${chainId}-`)
-	return loadHistoryPage(r2Dirs, chainId, beforeBlock, limit, (dir) =>
-		loadModularSnapshot(env, dir),
-	)
+	return {
+		snapshots: sortSnapshotsByTimestampDesc(snapshots),
+		hasMore: cursor < candidates.length,
+	}
 }
 
 async function handleSnapshotHistory(

@@ -686,6 +686,74 @@ describe('CDN-backed networks', () => {
 		])
 	})
 
+	it('sets hasMore on the last CDN history page when older R2 snapshots remain and skips broken CDN windows without skipping valid CDN entries', async () => {
+		const bucket = new FakeBucket()
+		addModularSnapshot(bucket, 'tempo-42431-50-1699999999', {
+			chain_id: 42431,
+			block: 50,
+			timestamp: 1699999999,
+		})
+		const brokenDir = 'moderato/tempo-42431-300-1700000300'
+		const validDir = 'moderato/tempo-42431-200-1700000200'
+		mockCdnFetch({
+			'moderato/index.json': JSON.stringify({
+				version: 1,
+				snapshots: [brokenDir, validDir],
+			}),
+			[`${brokenDir}/manifest.json`]: JSON.stringify({
+				chain_id: 42431,
+				block: 300,
+				timestamp: 1700000300,
+				storage_version: 2,
+				components: { state: { file: `${brokenDir}/state.tar.zst`, size: 10 } },
+			}),
+			[`${validDir}/manifest.json`]: JSON.stringify({
+				chain_id: 42431,
+				block: 200,
+				timestamp: 1700000200,
+				storage_version: 2,
+				components: { state: { file: `${validDir}/state.tar.zst`, size: 10 } },
+			}),
+			[`${validDir}/state.tar.zst`]: 'archive',
+		})
+
+		// Window of limit=1 skips broken block 300, returns valid CDN block 200, and keeps hasMore=true for R2 block 50
+		const page1 = (await (
+			await request(
+				bucket,
+				'/api/snapshots/history?chainId=42431&beforeBlock=350&limit=1',
+			)
+		).json()) as {
+			snapshots: { block: number; manifestUrl: string }[]
+			hasMore: boolean
+		}
+		expect(page1.hasMore).toBe(true)
+		expect(page1.snapshots).toEqual([
+			expect.objectContaining({
+				block: 200,
+				manifestUrl: `${CDN_PUBLIC_URL}/${validDir}/manifest.json`,
+			}),
+		])
+
+		// Next page seamlessly reaches older R2 block 50 with hasMore=false
+		const page2 = (await (
+			await request(
+				bucket,
+				'/api/snapshots/history?chainId=42431&beforeBlock=200&limit=1',
+			)
+		).json()) as {
+			snapshots: { block: number; manifestUrl: string }[]
+			hasMore: boolean
+		}
+		expect(page2.hasMore).toBe(false)
+		expect(page2.snapshots).toEqual([
+			expect.objectContaining({
+				block: 50,
+				manifestUrl: `${R2_PUBLIC_URL}/tempo-42431-50-1699999999/manifest.json`,
+			}),
+		])
+	})
+
 	it('falls back to R2 when CDN listing fails', async () => {
 		const bucket = new FakeBucket()
 		addModularSnapshot(bucket, 'tempo-42431-50-1699999999', {
