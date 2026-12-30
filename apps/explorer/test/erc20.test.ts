@@ -88,7 +88,7 @@ describe('ERC-20 holder replay', () => {
 })
 
 describe('ERC-20 detection probe', () => {
-	const token = '0xa8f92fb1a7aa32e5db3c719b707eb2b3bed00543'
+	const token = '0xa8f92fb1a7aa32e5db3c719b707eb2b3bed00543' // gitleaks:allow -- ERC-20 contract address, not a credential.
 	const base: Erc20ProbeResults = {
 		decimals: 18,
 		totalSupply: 12n,
