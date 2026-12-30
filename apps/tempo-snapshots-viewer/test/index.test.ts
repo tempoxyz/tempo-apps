@@ -100,7 +100,7 @@ function indexEntry(overrides: Record<string, unknown>) {
 
 function setIndex(bucket: FakeBucket, snapshots: unknown[]): void {
 	bucket.set('_index.json', {
-		version: 3,
+		version: 2,
 		generatedAt: '2026-11-24T00:00:00.000Z',
 		snapshots,
 	})

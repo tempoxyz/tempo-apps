@@ -127,7 +127,7 @@ const CDN_NETWORK_PREFIXES: Record<string, string> = {
 	'42431': 'moderato',
 }
 const SNAPSHOT_INDEX_KEY = '_index.json'
-const SNAPSHOT_INDEX_VERSION = 3
+const SNAPSHOT_INDEX_VERSION = 2
 const RECENT_SNAPSHOTS_PER_NETWORK = 5
 
 function stripTrailingSlashes(value: string): string {
@@ -136,6 +136,10 @@ function stripTrailingSlashes(value: string): string {
 		end--
 	}
 	return value.slice(0, end)
+}
+
+function encodePathSegments(key: string): string {
+	return key.split('/').map(encodeURIComponent).join('/')
 }
 
 function getCdnPublicUrl(env: Env): string | null {
@@ -590,18 +594,33 @@ async function serveManifest(
 		return error(404, 'Manifest not found')
 	}
 
-	const cdnPublicUrl = getCdnPublicUrl(env)
-	if (cdnPublicUrl && latest.manifestUrl?.startsWith(`${cdnPublicUrl}/`)) {
-		const res = await fetchCdnWithRetry(
-			`serving manifest ${latest.manifestKey}`,
-			latest.manifestUrl,
-		)
-		if (!res.ok) {
-			return error(404, 'Manifest not found')
+	const r2PublicBase = stripTrailingSlashes(env.R2_PUBLIC_URL)
+	const isExternalManifest =
+		Boolean(latest.manifestUrl) &&
+		!latest.manifestUrl?.startsWith(`${r2PublicBase}/`)
+	if (isExternalManifest && latest.manifestUrl) {
+		try {
+			const res = await fetchCdnWithRetry(
+				`serving manifest ${latest.manifestKey}`,
+				latest.manifestUrl,
+			)
+			if (!res.ok) {
+				await res.body?.cancel()
+				if (res.status === 404 || res.status === 403) {
+					return error(404, 'Manifest not found')
+				}
+				return error(502, 'Upstream snapshot CDN unavailable')
+			}
+			return new Response(await res.text(), {
+				headers: { 'Content-Type': 'application/json' },
+			})
+		} catch (err) {
+			console.error(
+				`Failed to fetch manifest ${latest.manifestKey} from CDN:`,
+				err,
+			)
+			return error(502, 'Upstream snapshot CDN unavailable')
 		}
-		return new Response(await res.text(), {
-			headers: { 'Content-Type': 'application/json' },
-		})
 	}
 
 	const key = latest.manifestKey
@@ -882,7 +901,7 @@ async function isCdnManifestLikelyComplete(
 		terminalKeys.map(async (key) => {
 			const res = await fetchCdnWithRetry(
 				`checking CDN manifest component ${key}`,
-				`${cdnBaseUrl}/${key}`,
+				`${cdnBaseUrl}/${encodePathSegments(key)}`,
 				{ method: 'HEAD' },
 			)
 			await res.body?.cancel()
@@ -986,7 +1005,7 @@ async function loadCdnModularSnapshot(
 	try {
 		const res = await fetchCdnWithRetry(
 			`fetching CDN manifest ${manifestKey}`,
-			`${cdnBaseUrl}/${manifestKey}`,
+			`${cdnBaseUrl}/${encodePathSegments(manifestKey)}`,
 		)
 		if (!res.ok) {
 			await res.body?.cancel()
@@ -1140,10 +1159,7 @@ async function getSnapshots(env: Env): Promise<Snapshot[]> {
 	const legacyMetadataFiles = selectRecentLegacyMetadataFilesByNetwork(
 		rootObjects,
 		RECENT_SNAPSHOTS_PER_NETWORK,
-	).filter((file) => {
-		const info = parseLegacyMetadataInfo(file)
-		return !info || !cdnResultsByChain.has(info.chainId)
-	})
+	)
 
 	const manifestResults = await mapWithConcurrency(
 		recentDirs,
@@ -1363,14 +1379,14 @@ async function getSnapshotHistoryPage(
 					SNAPSHOT_FETCH_CONCURRENCY,
 					(dir) => loadCdnModularSnapshot(cdnPublicUrl, dir),
 				)
-
-				return {
-					snapshots: sortSnapshotsByTimestampDesc(
-						results.filter(
-							(snapshot): snapshot is Snapshot => snapshot !== null,
-						),
-					),
-					hasMore: candidates.length > selected.length,
+				const loaded = sortSnapshotsByTimestampDesc(
+					results.filter((snapshot): snapshot is Snapshot => snapshot !== null),
+				)
+				if (loaded.length > 0 || candidates.length === 0) {
+					return {
+						snapshots: loaded,
+						hasMore: candidates.length > selected.length,
+					}
 				}
 			}
 		} catch (err) {
