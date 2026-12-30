@@ -117,15 +117,9 @@ describe('MCP request bodies', () => {
 		expect(response.status).toBe(200)
 		expect(parse.mock.calls.filter(([input]) => input === raw)).toHaveLength(1)
 		expect(clone).not.toHaveBeenCalled()
-		const [request, , body] = vi.mocked(handleMcp).mock.calls[0]
+		const [, , body] = vi.mocked(handleMcp).mock.calls[0]
 		expect(body).toMatchObject({ id: 1, method: 'tools/list' })
-		expect(captureMcpAnalytics).toHaveBeenCalledWith(
-			request,
-			body,
-			response,
-			env,
-			ctx,
-		)
+		expect(captureMcpAnalytics).toHaveBeenCalledWith(body, response, env, ctx)
 		expect(fetch).not.toHaveBeenCalled()
 	})
 
