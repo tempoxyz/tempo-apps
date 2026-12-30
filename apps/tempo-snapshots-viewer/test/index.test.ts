@@ -106,16 +106,10 @@ function setIndex(bucket: FakeBucket, snapshots: unknown[]): void {
 	})
 }
 
-async function request(
-	bucket: FakeBucket,
-	path: string,
-	envOverrides: Record<string, unknown> = {},
-): Promise<Response> {
+async function request(bucket: FakeBucket, path: string): Promise<Response> {
 	return worker.fetch(new Request(`${ORIGIN}${path}`), {
 		SNAPSHOTS: bucket,
 		R2_PUBLIC_URL,
-		CDN_PUBLIC_URL: '',
-		...envOverrides,
 	} as never)
 }
 
@@ -153,6 +147,9 @@ async function renderPage(bucket: FakeBucket) {
 }
 
 beforeEach(() => {
+	vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+		new Response(null, { status: 404 }),
+	)
 	vi.stubGlobal('caches', {
 		default: { match: async () => undefined, put: async () => {} },
 	})
@@ -461,7 +458,7 @@ describe('published data', () => {
 })
 
 describe('CDN-backed networks', () => {
-	const CDN_PUBLIC_URL = 'https://cdn.example'
+	const CDN_PUBLIC_URL = 'https://snapshots-cdn.tempo.xyz'
 
 	function mockCdnFetch(files: Record<string, string>) {
 		return vi
@@ -535,9 +532,7 @@ describe('CDN-backed networks', () => {
 			'moderato/shared/42431/rocksdb_indices/000001.tar.zst': 'archive',
 		})
 
-		const api = await (
-			await request(bucket, '/api/snapshots', { CDN_PUBLIC_URL })
-		).json()
+		const api = await (await request(bucket, '/api/snapshots')).json()
 
 		expect(api).toEqual([
 			expect.objectContaining({
@@ -554,9 +549,7 @@ describe('CDN-backed networks', () => {
 			}),
 		])
 
-		const manifestRes = await request(bucket, '/42431/manifest.json', {
-			CDN_PUBLIC_URL,
-		})
+		const manifestRes = await request(bucket, '/42431/manifest.json')
 		expect(manifestRes.status).toBe(200)
 		expect(await manifestRes.json()).toEqual(cdnManifest)
 	})
@@ -591,7 +584,6 @@ describe('CDN-backed networks', () => {
 		const res = await request(
 			bucket,
 			'/api/snapshots/history?chainId=42431&beforeBlock=250&limit=1',
-			{ CDN_PUBLIC_URL },
 		)
 		const body = (await res.json()) as {
 			snapshots: { block: number; manifestUrl: string }[]
@@ -618,9 +610,7 @@ describe('CDN-backed networks', () => {
 			new Response('Access Denied', { status: 403 }),
 		)
 
-		const api = await (
-			await request(bucket, '/api/snapshots', { CDN_PUBLIC_URL })
-		).json()
+		const api = await (await request(bucket, '/api/snapshots')).json()
 
 		expect(api).toMatchObject([
 			{
