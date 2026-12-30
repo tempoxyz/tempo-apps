@@ -100,16 +100,22 @@ function indexEntry(overrides: Record<string, unknown>) {
 
 function setIndex(bucket: FakeBucket, snapshots: unknown[]): void {
 	bucket.set('_index.json', {
-		version: 2,
+		version: 3,
 		generatedAt: '2026-11-24T00:00:00.000Z',
 		snapshots,
 	})
 }
 
-async function request(bucket: FakeBucket, path: string): Promise<Response> {
+async function request(
+	bucket: FakeBucket,
+	path: string,
+	envOverrides: Record<string, unknown> = {},
+): Promise<Response> {
 	return worker.fetch(new Request(`${ORIGIN}${path}`), {
 		SNAPSHOTS: bucket,
 		R2_PUBLIC_URL,
+		CDN_PUBLIC_URL: '',
+		...envOverrides,
 	} as never)
 }
 
@@ -451,5 +457,185 @@ describe('published data', () => {
 
 		expect(api).toMatchObject([{ chainId: '4217', block: '100' }])
 		expect(index.snapshots).toHaveLength(1)
+	})
+})
+
+describe('CDN-backed networks', () => {
+	const CDN_PUBLIC_URL = 'https://cdn.example'
+
+	function mockCdnFetch(files: Record<string, string>) {
+		return vi
+			.spyOn(globalThis, 'fetch')
+			.mockImplementation(async (input, init) => {
+				const url = new URL(
+					typeof input === 'string'
+						? input
+						: input instanceof URL
+							? input.toString()
+							: input.url,
+				)
+				if (url.origin !== CDN_PUBLIC_URL) {
+					return new Response('Not Found', { status: 404 })
+				}
+				if (url.pathname === '/' && url.searchParams.get('list-type') === '2') {
+					const prefix = url.searchParams.get('prefix') ?? ''
+					const delimiter = url.searchParams.get('delimiter') ?? ''
+					const prefixes = new Set<string>()
+					for (const key of Object.keys(files)) {
+						if (!key.startsWith(prefix)) continue
+						const rest = key.slice(prefix.length)
+						const cut = delimiter ? rest.indexOf(delimiter) : -1
+						if (cut >= 0) prefixes.add(prefix + rest.slice(0, cut + 1))
+					}
+					const xml = `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><IsTruncated>false</IsTruncated>${[...prefixes].map((p) => `<CommonPrefixes><Prefix>${p}</Prefix></CommonPrefixes>`).join('')}</ListBucketResult>`
+					return new Response(xml, {
+						status: 200,
+						headers: { 'Content-Type': 'application/xml' },
+					})
+				}
+				const key = url.pathname.replace(/^\//, '')
+				const body = files[key]
+				if (body === undefined) {
+					return new Response('Access Denied', { status: 403 })
+				}
+				if (init?.method === 'HEAD') {
+					return new Response(null, { status: 200 })
+				}
+				return new Response(body, {
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				})
+			})
+	}
+
+	it('lists Moderato snapshots from CDN, prefers CDN over R2, and proxies /:chainId/manifest.json', async () => {
+		const bucket = new FakeBucket()
+		addModularSnapshot(bucket, 'tempo-4217-100-1700000000', {
+			chain_id: 4217,
+			block: 100,
+			timestamp: 1700000000,
+		})
+		addModularSnapshot(bucket, 'tempo-42431-50-1699999999', {
+			chain_id: 42431,
+			block: 50,
+			timestamp: 1699999999,
+		})
+
+		const cdnDir = 'moderato/tempo-42431-51468999-1798606804'
+		const cdnManifest = {
+			base_url: `${CDN_PUBLIC_URL}/`,
+			chain_id: 42431,
+			block: 51469003,
+			timestamp: 1798606804,
+			storage_version: 2,
+			reth_version: '1.19.4-dev',
+			components: {
+				state: { file: `${cdnDir}/state.tar.zst`, size: 50_000_000_000 },
+				rocksdb_indices: {
+					archives: [
+						{
+							file: 'moderato/shared/42431/rocksdb_indices/000001.tar.zst',
+							size: 1_000_000_000,
+						},
+					],
+				},
+			},
+		}
+		mockCdnFetch({
+			[`${cdnDir}/manifest.json`]: JSON.stringify(cdnManifest),
+			[`${cdnDir}/state.tar.zst`]: 'archive',
+			'moderato/shared/42431/rocksdb_indices/000001.tar.zst': 'archive',
+		})
+
+		const api = await (
+			await request(bucket, '/api/snapshots', { CDN_PUBLIC_URL })
+		).json()
+
+		expect(api).toEqual([
+			expect.objectContaining({
+				chainId: '42431',
+				block: 51469003,
+				manifestUrl: `${CDN_PUBLIC_URL}/${cdnDir}/manifest.json`,
+				manifestKey: `${cdnDir}/manifest.json`,
+				size: 51_000_000_000,
+			}),
+			expect.objectContaining({
+				chainId: '4217',
+				block: 100,
+				manifestUrl: `${R2_PUBLIC_URL}/tempo-4217-100-1700000000/manifest.json`,
+			}),
+		])
+
+		const manifestRes = await request(bucket, '/42431/manifest.json', {
+			CDN_PUBLIC_URL,
+		})
+		expect(manifestRes.status).toBe(200)
+		expect(await manifestRes.json()).toEqual(cdnManifest)
+	})
+
+	it('serves paginated CDN history for Moderato', async () => {
+		const bucket = new FakeBucket()
+		const dir1 = 'moderato/tempo-42431-200-1700000200'
+		const dir2 = 'moderato/tempo-42431-100-1700000100'
+		mockCdnFetch({
+			[`${dir1}/manifest.json`]: JSON.stringify({
+				chain_id: 42431,
+				block: 200,
+				timestamp: 1700000200,
+				storage_version: 2,
+				components: { state: { file: `${dir1}/state.tar.zst`, size: 10 } },
+			}),
+			[`${dir1}/state.tar.zst`]: 'archive',
+			[`${dir2}/manifest.json`]: JSON.stringify({
+				chain_id: 42431,
+				block: 100,
+				timestamp: 1700000100,
+				storage_version: 2,
+				components: { state: { file: `${dir2}/state.tar.zst`, size: 10 } },
+			}),
+			[`${dir2}/state.tar.zst`]: 'archive',
+		})
+
+		const res = await request(
+			bucket,
+			'/api/snapshots/history?chainId=42431&beforeBlock=250&limit=1',
+			{ CDN_PUBLIC_URL },
+		)
+		const body = (await res.json()) as {
+			snapshots: { block: number; manifestUrl: string }[]
+			hasMore: boolean
+		}
+
+		expect(body.hasMore).toBe(true)
+		expect(body.snapshots).toEqual([
+			expect.objectContaining({
+				block: 200,
+				manifestUrl: `${CDN_PUBLIC_URL}/${dir1}/manifest.json`,
+			}),
+		])
+	})
+
+	it('falls back to R2 when CDN listing fails', async () => {
+		const bucket = new FakeBucket()
+		addModularSnapshot(bucket, 'tempo-42431-50-1699999999', {
+			chain_id: 42431,
+			block: 50,
+			timestamp: 1699999999,
+		})
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+			new Response('Access Denied', { status: 403 }),
+		)
+
+		const api = await (
+			await request(bucket, '/api/snapshots', { CDN_PUBLIC_URL })
+		).json()
+
+		expect(api).toMatchObject([
+			{
+				chainId: '42431',
+				block: 50,
+				manifestUrl: `${R2_PUBLIC_URL}/tempo-42431-50-1699999999/manifest.json`,
+			},
+		])
 	})
 })
