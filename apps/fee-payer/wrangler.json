@@ -17,19 +17,15 @@
 		}
 	],
 	"preview_urls": false,
-	"logpush": true,
+	"logpush": false,
 	"observability": {
-		"enabled": true,
+		"enabled": false,
 		"logs": {
-			"enabled": true,
-			"head_sampling_rate": 1,
-			"invocation_logs": true,
-			"persist": true,
-			"destinations": ["internal-logs"]
+			"enabled": false,
+			"invocation_logs": false
 		},
 		"traces": {
-			"enabled": true,
-			"destinations": ["internal-traces"]
+			"enabled": false
 		}
 	},
 	"env": {
