@@ -121,6 +121,10 @@ const NETWORKS: Record<string, NetworkInfo> = {
 }
 
 const DEFAULT_CHAIN_ID = '4217'
+const CDN_PUBLIC_URL = 'https://snapshots-cdn.tempo.xyz'
+const CDN_NETWORK_PREFIXES: Record<string, string> = {
+	'42431': 'moderato',
+}
 const SNAPSHOT_INDEX_KEY = '_index.json'
 const SNAPSHOT_INDEX_VERSION = 2
 const RECENT_SNAPSHOTS_PER_NETWORK = 5
@@ -497,6 +501,22 @@ async function serveLatest(
 	return text(latest.archiveFile)
 }
 
+async function listCdnSnapshotDirs(prefix: string): Promise<string[]> {
+	try {
+		const res = await fetch(`${CDN_PUBLIC_URL}/${prefix}/index.json`)
+		if (!res.ok) return []
+		const data = (await res.json()) as { snapshots?: unknown }
+		return Array.isArray(data?.snapshots)
+			? data.snapshots.filter(
+					(s): s is string =>
+						typeof s === 'string' && s.startsWith(`${prefix}/`),
+				)
+			: []
+	} catch {
+		return []
+	}
+}
+
 async function serveManifest(
 	{ chainId }: { chainId: string },
 	env: Env,
@@ -511,6 +531,22 @@ async function serveManifest(
 
 	if (!latest?.manifestKey) {
 		return error(404, 'Manifest not found')
+	}
+
+	const cdnPrefix = CDN_NETWORK_PREFIXES[chainId]
+	if (cdnPrefix && latest.manifestKey.startsWith(`${cdnPrefix}/`)) {
+		const manifestUrl = cdnObjectUrl(latest.manifestKey)
+		if (!manifestUrl) return error(404, 'Manifest not found')
+		const res = await fetch(manifestUrl).catch(() => null)
+		if (!res) return error(502, 'Upstream snapshot CDN unavailable')
+		if (!res.ok) {
+			return res.status === 404 || res.status === 403
+				? error(404, 'Manifest not found')
+				: error(502, 'Upstream snapshot CDN unavailable')
+		}
+		return new Response(await res.text(), {
+			headers: { 'Content-Type': 'application/json' },
+		})
 	}
 
 	const key = latest.manifestKey
@@ -658,7 +694,8 @@ interface LegacyMetadataInfo {
 
 function parseSnapshotDirInfo(dir: string): SnapshotDirInfo | null {
 	const normalized = dir.replace(/\/$/, '')
-	const match = /^tempo-(\d+)-(\d+)-(\d+)$/.exec(normalized)
+	const baseName = normalized.split('/').at(-1) || ''
+	const match = /^tempo-(\d+)-(\d+)-(\d+)$/.exec(baseName)
 	if (!match) return null
 
 	return {
@@ -761,32 +798,34 @@ function getComponentTerminalObjectKey(
 	return `${dirPrefix}/${name}-${start}-${end}.tar.zst`
 }
 
+function cdnObjectUrl(key: string): string | null {
+	const segments = key.split('/')
+	if (segments.some((s) => !s || s === '.' || s === '..')) return null
+	return `${CDN_PUBLIC_URL}/${segments.map(encodeURIComponent).join('/')}`
+}
+
 async function isManifestLikelyComplete(
-	bucket: R2Bucket,
 	manifest: SnapshotManifest,
 	dirPrefix: string,
+	exists: (key: string) => Promise<boolean>,
 ): Promise<boolean> {
 	const terminalKeys = Object.entries(manifest.components)
 		.map(([name, comp]) => getComponentTerminalObjectKey(dirPrefix, name, comp))
 		.filter((key): key is string => key !== null)
-	const heads = await Promise.all(
-		terminalKeys.map((key) =>
-			withR2Retry(`checking manifest component ${key}`, () => bucket.head(key)),
-		),
-	)
+	const results = await Promise.all(terminalKeys.map(exists))
 
-	return heads.every(Boolean)
+	return results.every(Boolean)
 }
 
 function manifestToSnapshot(
-	env: Env,
+	publicBaseUrl: string,
 	dirName: string,
 	manifest: SnapshotManifest,
 	manifestKey: string,
 ): Snapshot {
 	const chainId = String(manifest.chain_id)
 	const network = getNetworkInfo(chainId)
-	const baseUrl = `${env.R2_PUBLIC_URL}/${dirName}`
+	const baseUrl = `${publicBaseUrl}/${dirName}`
 
 	const date = new Date(manifest.timestamp * 1000).toISOString().split('T')[0]
 
@@ -816,7 +855,7 @@ function manifestToSnapshot(
 			'unknown',
 		archiveUrl: manifestUrl,
 		archiveFile: manifestKey,
-		metadataUrl: `${env.R2_PUBLIC_URL}/${manifestKey}`,
+		metadataUrl: `${publicBaseUrl}/${manifestKey}`,
 		size: totalSize,
 		isModular: true,
 		components,
@@ -848,14 +887,56 @@ async function loadModularSnapshot(
 			return null
 		}
 
-		if (!(await isManifestLikelyComplete(env.SNAPSHOTS, manifest, dirName))) {
+		const complete = await isManifestLikelyComplete(
+			manifest,
+			dirName,
+			async (key) =>
+				Boolean(
+					await withR2Retry(`checking manifest component ${key}`, () =>
+						env.SNAPSHOTS.head(key),
+					),
+				),
+		)
+		if (!complete) {
 			console.warn(`Skipping incomplete snapshot: ${manifestKey}`)
 			return null
 		}
 
-		return manifestToSnapshot(env, dirName, manifest, manifestKey)
+		return manifestToSnapshot(env.R2_PUBLIC_URL, dirName, manifest, manifestKey)
 	} catch (err) {
 		console.error(`Failed to parse manifest ${manifestKey}:`, err)
+		return null
+	}
+}
+
+async function loadCdnModularSnapshot(dir: string): Promise<Snapshot | null> {
+	const dirName = dir.replace(/\/$/, '')
+	const dirInfo = parseSnapshotDirInfo(dirName)
+	if (!dirInfo) return null
+	const manifestKey = `${dirName}/manifest.json`
+	const manifestUrl = cdnObjectUrl(manifestKey)
+	if (!manifestUrl) return null
+	try {
+		const res = await fetch(manifestUrl)
+		if (!res.ok) return null
+		const manifest = parseSnapshotManifest(await res.json(), dirInfo.chainId)
+		if (!manifest) return null
+		const complete = await isManifestLikelyComplete(
+			manifest,
+			dirName,
+			async (key) => {
+				const url = cdnObjectUrl(key)
+				if (!url) return false
+				const head = await fetch(url, { method: 'HEAD' }).catch(() => null)
+				return Boolean(head?.ok)
+			},
+		)
+		if (!complete) {
+			console.warn(`Skipping incomplete CDN snapshot: ${manifestKey}`)
+			return null
+		}
+		return manifestToSnapshot(CDN_PUBLIC_URL, dirName, manifest, manifestKey)
+	} catch {
 		return null
 	}
 }
@@ -926,38 +1007,61 @@ function sortSnapshotsByTimestampDesc(snapshots: Snapshot[]): Snapshot[] {
 	)
 }
 
-// Build the recent index from R2. The request path reads the persisted index
-// instead of doing this scan unless the index is missing.
 async function getSnapshots(env: Env): Promise<Snapshot[]> {
-	const { dirs, objects: rootObjects } = await listRoot(env.SNAPSHOTS)
+	const [cdnDirLists, { dirs, objects: rootObjects }] = await Promise.all([
+		Promise.all(
+			Object.entries(CDN_NETWORK_PREFIXES).map(async ([chainId, prefix]) =>
+				(await listCdnSnapshotDirs(prefix)).filter(
+					(dir) => parseSnapshotDirInfo(dir)?.chainId === chainId,
+				),
+			),
+		),
+		listRoot(env.SNAPSHOTS),
+	])
+
+	const cdnResults = (
+		await mapWithConcurrency(
+			selectRecentSnapshotDirsByNetwork(
+				cdnDirLists.flat(),
+				RECENT_SNAPSHOTS_PER_NETWORK,
+			),
+			SNAPSHOT_FETCH_CONCURRENCY,
+			loadCdnModularSnapshot,
+		)
+	).filter((s): s is Snapshot => s !== null)
+
+	const cdnChains = new Set(cdnResults.map((s) => s.chainId))
 	const recentDirs = selectRecentSnapshotDirsByNetwork(
 		dirs,
 		RECENT_SNAPSHOTS_PER_NETWORK,
-	)
+	).filter((dir) => {
+		const info = parseSnapshotDirInfo(dir)
+		return !info || !cdnChains.has(info.chainId)
+	})
 	const legacyMetadataFiles = selectRecentLegacyMetadataFilesByNetwork(
 		rootObjects,
 		RECENT_SNAPSHOTS_PER_NETWORK,
 	)
 
-	const manifestResults = await mapWithConcurrency(
-		recentDirs,
-		SNAPSHOT_FETCH_CONCURRENCY,
-		(dir) => loadModularSnapshot(env, dir),
-	)
-
-	const legacyResults = await mapWithConcurrency(
-		legacyMetadataFiles,
-		SNAPSHOT_FETCH_CONCURRENCY,
-		(file) => loadLegacySnapshot(env, file),
-	)
+	const [manifestResults, legacyResults] = await Promise.all([
+		mapWithConcurrency(recentDirs, SNAPSHOT_FETCH_CONCURRENCY, (dir) =>
+			loadModularSnapshot(env, dir),
+		),
+		mapWithConcurrency(
+			legacyMetadataFiles,
+			SNAPSHOT_FETCH_CONCURRENCY,
+			(file) => loadLegacySnapshot(env, file),
+		),
+	])
 
 	return sortSnapshotsByTimestampDesc([
+		...cdnResults,
 		...manifestResults.filter((s): s is Snapshot => s !== null),
 		...legacyResults.filter((s): s is Snapshot => s !== null),
 	])
 }
 
-const CACHE_VERSION = 'v32'
+const CACHE_VERSION = 'v33'
 const VIEWER_ORIGIN = 'https://snapshots.tempo.xyz'
 const SNAPSHOT_DOCS_URL =
 	'https://docs.tempo.xyz/cli/download#validator-migration-guidance'
@@ -1132,27 +1236,50 @@ async function getSnapshotHistoryPage(
 	beforeBlock: number,
 	limit: number,
 ): Promise<{ snapshots: Snapshot[]; hasMore: boolean }> {
-	const dirs = await listSnapshotDirs(env.SNAPSHOTS, `tempo-${chainId}-`)
-	const candidates = dirs
-		.map(parseSnapshotDirInfo)
-		.filter(
-			(info): info is SnapshotDirInfo =>
-				info !== null && info.chainId === chainId && info.block < beforeBlock,
-		)
-		.sort(compareSnapshotInfoDesc)
+	const cdnPrefix = CDN_NETWORK_PREFIXES[chainId]
+	const [cdnDirs, r2Dirs] = await Promise.all([
+		cdnPrefix ? listCdnSnapshotDirs(cdnPrefix) : Promise.resolve([]),
+		listSnapshotDirs(env.SNAPSHOTS, `tempo-${chainId}-`),
+	])
 
-	const selected = candidates.slice(0, limit)
-	const results = await mapWithConcurrency(
-		selected.map((info) => info.dir),
-		SNAPSHOT_FETCH_CONCURRENCY,
-		(dir) => loadModularSnapshot(env, dir),
-	)
+	const candidates = [
+		...cdnDirs.map((dir) => ({ dir, cdn: true })),
+		...r2Dirs.map((dir) => ({ dir, cdn: false })),
+	]
+		.map(({ dir, cdn }) => {
+			const info = parseSnapshotDirInfo(dir)
+			return info && info.chainId === chainId && info.block < beforeBlock
+				? { ...info, cdn }
+				: null
+		})
+		.filter((c): c is SnapshotDirInfo & { cdn: boolean } => c !== null)
+		.sort(
+			(a, b) => compareSnapshotInfoDesc(a, b) || Number(b.cdn) - Number(a.cdn),
+		)
+
+	const snapshots: Snapshot[] = []
+	const seenBlocks = new Set<number>()
+	let cursor = 0
+	while (cursor < candidates.length && snapshots.length < limit) {
+		const batch = candidates.slice(cursor, cursor + (limit - snapshots.length))
+		cursor += batch.length
+		const loaded = await mapWithConcurrency(
+			batch,
+			SNAPSHOT_FETCH_CONCURRENCY,
+			(c) =>
+				c.cdn ? loadCdnModularSnapshot(c.dir) : loadModularSnapshot(env, c.dir),
+		)
+		for (const s of loaded) {
+			if (s && !seenBlocks.has(s.block)) {
+				seenBlocks.add(s.block)
+				snapshots.push(s)
+			}
+		}
+	}
 
 	return {
-		snapshots: sortSnapshotsByTimestampDesc(
-			results.filter((snapshot): snapshot is Snapshot => snapshot !== null),
-		),
-		hasMore: candidates.length > selected.length,
+		snapshots: sortSnapshotsByTimestampDesc(snapshots),
+		hasMore: cursor < candidates.length,
 	}
 }
 
