@@ -130,9 +130,17 @@ const SNAPSHOT_INDEX_KEY = '_index.json'
 const SNAPSHOT_INDEX_VERSION = 3
 const RECENT_SNAPSHOTS_PER_NETWORK = 5
 
+function stripTrailingSlashes(value: string): string {
+	let end = value.length
+	while (end > 0 && value.charCodeAt(end - 1) === 47) {
+		end--
+	}
+	return value.slice(0, end)
+}
+
 function getCdnPublicUrl(env: Env): string | null {
 	if (env.CDN_PUBLIC_URL !== undefined) {
-		const trimmed = env.CDN_PUBLIC_URL.trim().replace(/\/+$/, '')
+		const trimmed = stripTrailingSlashes(env.CDN_PUBLIC_URL.trim())
 		return trimmed.length > 0 ? trimmed : null
 	}
 	return DEFAULT_CDN_PUBLIC_URL
@@ -544,76 +552,26 @@ async function fetchCdnWithRetry(
 	throw new Error(`Exhausted retries for ${label}`)
 }
 
-function decodeXmlEntities(value: string): string {
-	return value
-		.replaceAll('&lt;', '<')
-		.replaceAll('&gt;', '>')
-		.replaceAll('&quot;', '"')
-		.replaceAll('&apos;', "'")
-		.replaceAll('&amp;', '&')
-}
-
-function parseListObjectsV2Xml(xml: string): {
-	prefixes: string[]
-	isTruncated: boolean
-	nextContinuationToken?: string
-} {
-	const prefixes: string[] = []
-	for (const match of xml.matchAll(
-		/<CommonPrefixes>\s*<Prefix>([^<]+)<\/Prefix>\s*<\/CommonPrefixes>/g,
-	)) {
-		if (match[1]) {
-			prefixes.push(decodeXmlEntities(match[1]))
-		}
-	}
-	const isTruncated = /<IsTruncated>\s*true\s*<\/IsTruncated>/i.test(xml)
-	const tokenMatch =
-		/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(xml)
-	return {
-		prefixes,
-		isTruncated,
-		nextContinuationToken: tokenMatch?.[1]
-			? decodeXmlEntities(tokenMatch[1])
-			: undefined,
-	}
-}
-
-const CDN_LIST_MAX_PAGES = 20
-
 async function listCdnSnapshotDirs(
 	cdnBaseUrl: string,
-	prefix: string,
+	networkPrefix: string,
 ): Promise<string[]> {
-	const dirs: string[] = []
-	let continuationToken: string | undefined
-	for (let page = 0; page < CDN_LIST_MAX_PAGES; page++) {
-		const params = new URLSearchParams({
-			'list-type': '2',
-			prefix,
-			delimiter: '/',
-		})
-		if (continuationToken) {
-			params.set('continuation-token', continuationToken)
-		}
-		const res = await fetchCdnWithRetry(
-			`listing CDN snapshot prefixes for ${prefix}`,
-			`${cdnBaseUrl}/?${params.toString()}`,
+	const res = await fetchCdnWithRetry(
+		`fetching CDN snapshot index ${networkPrefix}/index.json`,
+		`${cdnBaseUrl}/${networkPrefix}/index.json`,
+	)
+	if (!res.ok) {
+		throw new Error(
+			`CDN index returned HTTP ${res.status} for ${networkPrefix}`,
 		)
-		if (!res.ok) {
-			throw new Error(`CDN list returned HTTP ${res.status} for ${prefix}`)
-		}
-		const parsed = parseListObjectsV2Xml(await res.text())
-		dirs.push(...parsed.prefixes)
-		if (
-			!parsed.isTruncated ||
-			!parsed.nextContinuationToken ||
-			parsed.nextContinuationToken === continuationToken
-		) {
-			break
-		}
-		continuationToken = parsed.nextContinuationToken
 	}
-	return dirs
+	const parsed = (await res.json()) as { snapshots?: unknown }
+	if (!Array.isArray(parsed?.snapshots)) {
+		throw new Error(`CDN index for ${networkPrefix} is missing snapshots array`)
+	}
+	return parsed.snapshots.filter(
+		(entry): entry is string => typeof entry === 'string' && entry.length > 0,
+	)
 }
 
 async function serveManifest(
@@ -943,7 +901,7 @@ function manifestToSnapshot(
 ): Snapshot {
 	const chainId = String(manifest.chain_id)
 	const network = getNetworkInfo(chainId)
-	const normalizedPublicBase = publicBaseUrl.replace(/\/+$/, '')
+	const normalizedPublicBase = stripTrailingSlashes(publicBaseUrl)
 	const baseUrl = `${normalizedPublicBase}/${dirName}`
 
 	const date = new Date(manifest.timestamp * 1000).toISOString().split('T')[0]
@@ -1128,9 +1086,8 @@ async function getCdnSnapshotsForChain(
 	prefix: string,
 ): Promise<Snapshot[]> {
 	try {
-		const dirs = await listCdnSnapshotDirs(
-			cdnBaseUrl,
-			`${prefix}/tempo-${chainId}-`,
+		const dirs = (await listCdnSnapshotDirs(cdnBaseUrl, prefix)).filter(
+			(dir) => parseSnapshotDirInfo(dir)?.chainId === chainId,
 		)
 		const recentDirs = selectRecentSnapshotDirsByNetwork(
 			dirs,
@@ -1386,9 +1343,8 @@ async function getSnapshotHistoryPage(
 	const cdnPrefix = CDN_NETWORK_PREFIXES[chainId]
 	if (cdnPublicUrl && cdnPrefix) {
 		try {
-			const dirs = await listCdnSnapshotDirs(
-				cdnPublicUrl,
-				`${cdnPrefix}/tempo-${chainId}-`,
+			const dirs = (await listCdnSnapshotDirs(cdnPublicUrl, cdnPrefix)).filter(
+				(dir) => parseSnapshotDirInfo(dir)?.chainId === chainId,
 			)
 			if (dirs.length > 0) {
 				const candidates = dirs

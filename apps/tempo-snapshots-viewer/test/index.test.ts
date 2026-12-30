@@ -477,22 +477,6 @@ describe('CDN-backed networks', () => {
 				if (url.origin !== CDN_PUBLIC_URL) {
 					return new Response('Not Found', { status: 404 })
 				}
-				if (url.pathname === '/' && url.searchParams.get('list-type') === '2') {
-					const prefix = url.searchParams.get('prefix') ?? ''
-					const delimiter = url.searchParams.get('delimiter') ?? ''
-					const prefixes = new Set<string>()
-					for (const key of Object.keys(files)) {
-						if (!key.startsWith(prefix)) continue
-						const rest = key.slice(prefix.length)
-						const cut = delimiter ? rest.indexOf(delimiter) : -1
-						if (cut >= 0) prefixes.add(prefix + rest.slice(0, cut + 1))
-					}
-					const xml = `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><IsTruncated>false</IsTruncated>${[...prefixes].map((p) => `<CommonPrefixes><Prefix>${p}</Prefix></CommonPrefixes>`).join('')}</ListBucketResult>`
-					return new Response(xml, {
-						status: 200,
-						headers: { 'Content-Type': 'application/xml' },
-					})
-				}
 				const key = url.pathname.replace(/^\//, '')
 				const body = files[key]
 				if (body === undefined) {
@@ -542,6 +526,10 @@ describe('CDN-backed networks', () => {
 			},
 		}
 		mockCdnFetch({
+			'moderato/index.json': JSON.stringify({
+				version: 1,
+				snapshots: [cdnDir],
+			}),
 			[`${cdnDir}/manifest.json`]: JSON.stringify(cdnManifest),
 			[`${cdnDir}/state.tar.zst`]: 'archive',
 			'moderato/shared/42431/rocksdb_indices/000001.tar.zst': 'archive',
@@ -578,6 +566,10 @@ describe('CDN-backed networks', () => {
 		const dir1 = 'moderato/tempo-42431-200-1700000200'
 		const dir2 = 'moderato/tempo-42431-100-1700000100'
 		mockCdnFetch({
+			'moderato/index.json': JSON.stringify({
+				version: 1,
+				snapshots: [dir1, dir2],
+			}),
 			[`${dir1}/manifest.json`]: JSON.stringify({
 				chain_id: 42431,
 				block: 200,
