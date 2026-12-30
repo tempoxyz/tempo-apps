@@ -1,3 +1,4 @@
+import { UriTemplate } from '@modelcontextprotocol/sdk/shared/uriTemplate.js'
 import { captureMetrics } from '../../test/metrics-capture.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Executor } from '@cloudflare/codemode'
@@ -1975,7 +1976,10 @@ describe('handleMcp', () => {
 						].join('\n'),
 					)
 				}
-				if (url === 'https://resource-source.tempo.xyz/virtual-addresses.md') {
+				if (
+					url ===
+					'https://resource-source.tempo.xyz/guides/virtual-addresses.md'
+				) {
 					return new Response(
 						[
 							'[Skip to content](#vocs-content)',
@@ -2030,6 +2034,10 @@ describe('handleMcp', () => {
 			'[Virtual addresses](https://resource-source.tempo.xyz/virtual-addresses)',
 		)
 
+		const pageTemplate = templatesBody.result.resourceTemplates.find(
+			(template: { uriTemplate: string }) =>
+				template.uriTemplate.includes('/page/'),
+		)
 		const page = await handleMcp(
 			new Request('https://mcp.tempo.xyz/', {
 				method: 'POST',
@@ -2038,7 +2046,10 @@ describe('handleMcp', () => {
 					id: 123,
 					method: 'resources/read',
 					params: {
-						uri: 'tempo-docs://source/resource-source/page/virtual-addresses',
+						uri: new UriTemplate(pageTemplate.uriTemplate).expand({
+							source: source.id,
+							path: 'guides/virtual-addresses',
+						}),
 					},
 				}),
 			}),
@@ -2051,6 +2062,77 @@ describe('handleMcp', () => {
 		expect(pageBody.result.contents[0].text).toContain('# Virtual addresses')
 		expect(pageBody.result.contents[0].text).not.toContain('Skip to content')
 		expect(pageBody.result.contents[0].text).not.toContain('Was this helpful?')
+	})
+
+	async function readPageResource(path: string) {
+		const req = new Request('https://mcp.tempo.xyz/', {
+			method: 'POST',
+			body: JSON.stringify({
+				jsonrpc: '2.0',
+				id: 1,
+				method: 'resources/read',
+				params: { uri: `tempo-docs://source/example/page/${path}` },
+			}),
+		})
+		return handleMcp(req, {
+			instance: instance(async () => ({ search_query: '', chunks: [] })),
+			sources: [{ id: 'example', base: 'https://docs.example/guide' }],
+		})
+	}
+
+	it.each([
+		'../../other/page',
+		'a/%2E./page',
+		'%252e%252e/other',
+		'a%2fb',
+		'a%5cb',
+		'a\\b',
+		'/other.example/page',
+		'bad%',
+		'a/..\t/b',
+	])('rejects ambiguous resource path %s before fetching', async (path) => {
+		const fetcher = vi.fn(async () => new Response('unexpected'))
+		vi.stubGlobal('fetch', fetcher)
+		const response = await readPageResource(path)
+		expect(fetcher).not.toHaveBeenCalled()
+		expect(await response?.json()).toMatchObject({ error: { code: -32002 } })
+	})
+
+	it('rejects oversized resource URIs without fetching or echoing the URI', async () => {
+		const fetcher = vi.fn()
+		vi.stubGlobal('fetch', fetcher)
+		const response = await readPageResource(`a${'/'.repeat(9000)}`)
+		expect(fetcher).not.toHaveBeenCalled()
+		expect(await response?.json()).toMatchObject({
+			error: { code: -32602, message: 'resource URI too long' },
+		})
+	})
+
+	it('keeps nested page paths under the source base', async () => {
+		const fetcher = vi.fn(async () => new Response('# Page'))
+		vi.stubGlobal('fetch', fetcher)
+		const response = await readPageResource('nested/a%20page')
+		expect(fetcher).toHaveBeenCalledWith(
+			'https://docs.example/guide/nested/a%20page.md',
+			expect.anything(),
+		)
+		expect(await response?.json()).toMatchObject({
+			result: { contents: [{ text: '# Page' }] },
+		})
+	})
+
+	it('returns a local error when a resource cannot be fetched', async () => {
+		const fetcher = vi.fn(
+			async () =>
+				new Response(null, {
+					status: 302,
+					headers: { location: '/elsewhere' },
+				}),
+		)
+		vi.stubGlobal('fetch', fetcher)
+		const response = await readPageResource('redirect')
+		expect(fetcher).toHaveBeenCalledTimes(1)
+		expect(await response?.json()).toMatchObject({ error: { code: -32603 } })
 	})
 
 	it('reads an exact source page as bounded cleaned Markdown', async () => {
